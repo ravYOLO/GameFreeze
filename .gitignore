@@ -1,0 +1,11 @@
+# Build results
+bin/
+obj/
+publish/
+*.user
+*.suo
+*.log
+.vs/
+.vscode/
+TestResults/
+*.zip

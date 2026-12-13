@@ -1,0 +1,233 @@
+<Window x:Class="GameFreeze.App.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="GameFreeze"
+        Width="860"
+        Height="660"
+        MinWidth="760"
+        MinHeight="580"
+        Background="{StaticResource BgPrimary}"
+        WindowStartupLocation="CenterScreen"
+        Closing="OnWindowClosing">
+
+    <Grid Margin="18">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- Header -->
+        <Grid Grid.Row="0" Margin="0,0,0,14">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <StackPanel>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="GameFreeze" FontSize="22" FontWeight="Bold" Foreground="{StaticResource TextPrimary}" />
+                    <TextBlock Text=" v1.0" FontSize="13" Foreground="{StaticResource AccentCyan}" VerticalAlignment="Bottom" Margin="4,0,12,3" />
+                    <Border x:Name="ModeBadge" Background="#1E293B" BorderBrush="{StaticResource AccentCyan}" BorderThickness="1" CornerRadius="12" Padding="10,3" VerticalAlignment="Center">
+                        <TextBlock x:Name="ModeBadgeText" Text="Idle" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource AccentCyan}" />
+                    </Border>
+                </StackPanel>
+                <TextBlock x:Name="SubtitleText" Text="" FontSize="12.5" Foreground="{StaticResource TextSecondary}" Margin="0,3,0,0" />
+            </StackPanel>
+
+            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                <Button x:Name="LangBtn" Content="RU / EN" Style="{StaticResource SecondaryButton}" Margin="0,0,8,0" Click="OnToggleLanguage" />
+                <Button x:Name="ResumeAllBtn" Content="Resume All" Style="{StaticResource SecondaryButton}" Click="OnResumeAllClick" />
+            </StackPanel>
+        </Grid>
+
+        <!-- Hero Metric Cards -->
+        <Grid Grid.Row="1" Margin="0,0,0,12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="12" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="12" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <Border Grid.Column="0" Background="{StaticResource BgCard}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1" CornerRadius="10" Padding="14">
+                <StackPanel>
+                    <TextBlock x:Name="ActiveGameLabel" Text="Active Game" FontSize="12" Foreground="{StaticResource TextSecondary}" />
+                    <TextBlock x:Name="ActiveGameValue" Text="None" FontSize="17" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" Margin="0,4,0,2" TextTrimming="CharacterEllipsis" />
+                    <TextBlock x:Name="ActiveGameSub" Text="" FontSize="12" Foreground="{StaticResource AccentGreen}" />
+                </StackPanel>
+            </Border>
+
+            <Border Grid.Column="2" Background="{StaticResource BgCard}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1" CornerRadius="10" Padding="14">
+                <StackPanel>
+                    <TextBlock x:Name="FrozenCountLabel" Text="Frozen Processes" FontSize="12" Foreground="{StaticResource TextSecondary}" />
+                    <TextBlock x:Name="FrozenCountValue" Text="0" FontSize="22" FontWeight="Bold" Foreground="{StaticResource AccentCyan}" Margin="0,2,0,0" />
+                </StackPanel>
+            </Border>
+
+            <Border Grid.Column="4" Background="{StaticResource BgCard}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1" CornerRadius="10" Padding="14">
+                <StackPanel>
+                    <TextBlock x:Name="FreedRamLabel" Text="Trimmed RAM" FontSize="12" Foreground="{StaticResource TextSecondary}" />
+                    <TextBlock x:Name="FreedRamValue" Text="0 MB" FontSize="22" FontWeight="Bold" Foreground="{StaticResource AccentGreen}" Margin="0,2,0,0" />
+                    <TextBlock x:Name="SuspendedFootprintText" Text="" FontSize="11.5" Foreground="{StaticResource TextSecondary}" />
+                </StackPanel>
+            </Border>
+        </Grid>
+
+        <!-- Controls & Toggles -->
+        <Border Grid.Row="2" Background="{StaticResource BgCard}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1" CornerRadius="10" Padding="14" Margin="0,0,0,12">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <CheckBox x:Name="ChkAutoFreeze" Style="{StaticResource ModernCheckBox}" Margin="0,0,20,6" Checked="OnOptionChanged" Unchecked="OnOptionChanged" />
+                    <CheckBox x:Name="ChkAltTab" Style="{StaticResource ModernCheckBox}" Margin="0,0,20,6" Checked="OnOptionChanged" Unchecked="OnOptionChanged" />
+                    <CheckBox x:Name="ChkTrimRam" Style="{StaticResource ModernCheckBox}" Margin="0,0,20,6" Checked="OnOptionChanged" Unchecked="OnOptionChanged" />
+                    <CheckBox x:Name="ChkStartup" Style="{StaticResource ModernCheckBox}" Margin="0,0,20,0" Checked="OnOptionChanged" Unchecked="OnOptionChanged" />
+                    <CheckBox x:Name="ChkMinTray" Style="{StaticResource ModernCheckBox}" Margin="0,0,0,0" Checked="OnOptionChanged" Unchecked="OnOptionChanged" />
+                </WrapPanel>
+
+                <Button x:Name="ManualFreezeBtn" Grid.Column="1" Style="{StaticResource PrimaryButton}" VerticalAlignment="Center" Margin="14,0,0,0" Click="OnManualFreezeClick" />
+            </Grid>
+        </Border>
+
+        <!-- Tabs -->
+        <TabControl Grid.Row="3" Background="{StaticResource BgCard}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1">
+            <TabControl.Resources>
+                <Style TargetType="TabItem">
+                    <Setter Property="Foreground" Value="{StaticResource TextSecondary}" />
+                    <Setter Property="FontSize" Value="13" />
+                    <Setter Property="FontWeight" Value="SemiBold" />
+                    <Setter Property="Padding" Value="14,7" />
+                    <Setter Property="Template">
+                        <Setter.Value>
+                            <ControlTemplate TargetType="TabItem">
+                                <Border x:Name="Bd" Background="#111620" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="0,0,1,1" Padding="{TemplateBinding Padding}">
+                                    <ContentPresenter ContentSource="Header" />
+                                </Border>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsSelected" Value="True">
+                                        <Setter TargetName="Bd" Property="Background" Value="{StaticResource BgElevated}" />
+                                        <Setter Property="Foreground" Value="{StaticResource AccentCyan}" />
+                                    </Trigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </Setter.Value>
+                    </Setter>
+                </Style>
+            </TabControl.Resources>
+
+            <!-- Tab 1: Presets & Background Targets -->
+            <TabItem x:Name="TabPresets">
+                <Grid Margin="14">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="1.2*" />
+                        <ColumnDefinition Width="14" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel Grid.Column="0">
+                        <TextBlock x:Name="PresetsHeader" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" Margin="0,0,0,10" TextWrapping="Wrap" />
+                        <StackPanel x:Name="PresetsPanel" />
+                    </StackPanel>
+
+                    <Grid Grid.Column="2">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="*" />
+                            <RowDefinition Height="10" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+
+                        <Grid Grid.Row="0">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+                            <TextBlock x:Name="CustomFreezeHeader" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" Margin="0,0,0,6" />
+                            <ListBox x:Name="CustomFreezeList" Grid.Row="1" Style="{StaticResource DarkListBox}" />
+                            <Grid Grid.Row="2" Margin="0,6,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBox x:Name="CustomFreezeInput" Style="{StaticResource DarkTextBox}" />
+                                <Button x:Name="AddCustomBtn" Grid.Column="1" Style="{StaticResource SecondaryButton}" Margin="6,0,0,0" Click="OnAddCustomClick" />
+                                <Button x:Name="RemoveCustomBtn" Grid.Column="2" Style="{StaticResource SecondaryButton}" Margin="6,0,0,0" Click="OnRemoveCustomClick" />
+                            </Grid>
+                        </Grid>
+
+                        <Grid Grid.Row="2">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+                            <TextBlock x:Name="WhitelistHeader" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" Margin="0,0,0,6" />
+                            <ListBox x:Name="WhitelistBox" Grid.Row="1" Style="{StaticResource DarkListBox}" />
+                            <Grid Grid.Row="2" Margin="0,6,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBox x:Name="WhitelistInput" Style="{StaticResource DarkTextBox}" />
+                                <Button x:Name="AddWhitelistBtn" Grid.Column="1" Style="{StaticResource SecondaryButton}" Margin="6,0,0,0" Click="OnAddWhitelistClick" />
+                                <Button x:Name="RemoveWhitelistBtn" Grid.Column="2" Style="{StaticResource SecondaryButton}" Margin="6,0,0,0" Click="OnRemoveWhitelistClick" />
+                            </Grid>
+                        </Grid>
+                    </Grid>
+                </Grid>
+            </TabItem>
+
+            <!-- Tab 2: Tracked Games -->
+            <TabItem x:Name="TabGames">
+                <Grid Margin="14">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <DockPanel Margin="0,0,0,8">
+                        <TextBlock x:Name="GamesHeader" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center" />
+                        <Button x:Name="PickRunningBtn" DockPanel.Dock="Right" HorizontalAlignment="Right" Style="{StaticResource SecondaryButton}" Click="OnPickRunningGameClick" />
+                    </DockPanel>
+                    <ListBox x:Name="GamesList" Grid.Row="1" Style="{StaticResource DarkListBox}" />
+                    <Grid Grid.Row="2" Margin="0,8,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBox x:Name="GameInput" Style="{StaticResource DarkTextBox}" />
+                        <Button x:Name="AddGameBtn" Grid.Column="1" Style="{StaticResource SecondaryButton}" Margin="6,0,0,0" Click="OnAddGameClick" />
+                        <Button x:Name="RemoveGameBtn" Grid.Column="2" Style="{StaticResource SecondaryButton}" Margin="6,0,0,0" Click="OnRemoveGameClick" />
+                    </Grid>
+                </Grid>
+            </TabItem>
+
+            <!-- Tab 3: Frozen Processes & Activity Log -->
+            <TabItem x:Name="TabActivity">
+                <Grid Margin="14">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="12" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <ListBox x:Name="FrozenListBox" Grid.Column="0" Style="{StaticResource DarkListBox}" FontFamily="Consolas" />
+                    <ListBox x:Name="EventLogListBox" Grid.Column="2" Style="{StaticResource DarkListBox}" FontFamily="Consolas" />
+                </Grid>
+            </TabItem>
+        </TabControl>
+
+        <!-- Safety Footer -->
+        <TextBlock x:Name="SafetyBanner" Grid.Row="4" FontSize="11.5" Foreground="{StaticResource TextSecondary}" Margin="2,10,2,0" TextWrapping="Wrap" />
+    </Grid>
+</Window>

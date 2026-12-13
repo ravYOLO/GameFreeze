@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/GameFreeze.App/GameFreeze.App.csproj" />
+    <Project Path="src/GameFreeze.Core/GameFreeze.Core.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/GameFreeze.Tests/GameFreeze.Tests.csproj" />
+  </Folder>
+</Solution>

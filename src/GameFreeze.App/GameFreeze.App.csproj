@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <ApplicationManifest>App.manifest</ApplicationManifest>
+    <AssemblyName>GameFreeze</AssemblyName>
+    <Version>1.0.0</Version>
+    <Authors>ravYOLO</Authors>
+    <Description>Smart open-source Windows utility that suspends heavy background apps while gaming and instantly resumes them on Alt+Tab or exit.</Description>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\GameFreeze.Core\GameFreeze.Core.csproj" />
+  </ItemGroup>
+</Project>
