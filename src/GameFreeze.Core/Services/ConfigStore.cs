@@ -30,12 +30,50 @@ public sealed class ConfigStore
             }
 
             var json = File.ReadAllText(_configPath);
-            return JsonSerializer.Deserialize<FreezeConfig>(json, JsonOpts) ?? FreezeConfig.CreateDefault();
+            var cfg = JsonSerializer.Deserialize<FreezeConfig>(json, JsonOpts) ?? FreezeConfig.CreateDefault();
+            if (MigrateIfNeeded(cfg))
+            {
+                Save(cfg);
+            }
+            return cfg;
         }
         catch
         {
             return FreezeConfig.CreateDefault();
         }
+    }
+
+    private static bool MigrateIfNeeded(FreezeConfig cfg)
+    {
+        if (cfg.ConfigSchemaVersion >= FreezeConfig.CurrentSchemaVersion)
+        {
+            return false;
+        }
+
+        // Merge newly added v1.1+ games & default presets without discarding user custom additions.
+        var existingGames = new HashSet<string>(
+            cfg.GameProcesses.Select(PresetCatalog.NormalizeProcessName),
+            StringComparer.OrdinalIgnoreCase);
+        foreach (var game in PresetCatalog.DefaultGameProcesses)
+        {
+            var norm = PresetCatalog.NormalizeProcessName(game);
+            if (norm.Length > 0 && existingGames.Add(norm))
+            {
+                cfg.GameProcesses.Add(game);
+            }
+        }
+
+        var enabledPresets = new HashSet<string>(cfg.EnabledPresetIds, StringComparer.OrdinalIgnoreCase);
+        foreach (var preset in PresetCatalog.BackgroundPresets.Where(p => p.EnabledByDefault))
+        {
+            if (enabledPresets.Add(preset.Id))
+            {
+                cfg.EnabledPresetIds.Add(preset.Id);
+            }
+        }
+
+        cfg.ConfigSchemaVersion = FreezeConfig.CurrentSchemaVersion;
+        return true;
     }
 
     public void Save(FreezeConfig config)

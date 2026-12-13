@@ -14,17 +14,31 @@ namespace GameFreeze.App;
 
 public partial class App : System.Windows.Application
 {
-    private const int HotkeyId = 0x4746; // "GF"
+    private const int HotkeyId = 0x4746;
     private const uint ModControl = 0x0002;
     private const uint ModShift = 0x0004;
     private const uint VkF12 = 0x7B;
     private const int WmHotkey = 0x0312;
+
+    private const uint EventSystemForeground = 0x0003;
+    private const uint WinEventOutOfContext = 0x0000;
+
+    private delegate void WinEventDelegate(
+        nint hWinEventHook, uint eventType, nint hwnd, int idObject, int idChild, uint dwEventThread, uint dwmsEventTime);
 
     [DllImport("user32.dll", SetLastError = true)]
     private static extern bool RegisterHotKey(nint hWnd, int id, uint fsModifiers, uint vk);
 
     [DllImport("user32.dll", SetLastError = true)]
     private static extern bool UnregisterHotKey(nint hWnd, int id);
+
+    [DllImport("user32.dll")]
+    private static extern nint SetWinEventHook(
+        uint eventMin, uint eventMax, nint hmodWinEventProc,
+        WinEventDelegate lpfnWinEventProc, uint idProcess, uint idThread, uint dwFlags);
+
+    [DllImport("user32.dll")]
+    private static extern bool UnhookWinEvent(nint hWinEventHook);
 
     [DllImport("kernel32.dll")]
     private static extern bool AttachConsole(int dwProcessId);
@@ -37,6 +51,8 @@ public partial class App : System.Windows.Application
     private MainWindow? _mainWindow;
     private Forms.NotifyIcon? _trayIcon;
     private HwndSource? _hotkeySource;
+    private nint _winEventHook;
+    private WinEventDelegate? _winEventDelegate;
     private bool _isExplicitExit;
     private bool _skipExitResume;
 
@@ -57,7 +73,6 @@ public partial class App : System.Windows.Application
             return;
         }
 
-        // Recover any stale suspended processes from a previous unclean GUI shutdown.
         _engine.RecoverOrphansOnStartup();
 
         _singleInstanceMutex = new Mutex(true, @"Local\GameFreeze_SingleInstance_Mutex", out var createdNew);
@@ -69,6 +84,7 @@ public partial class App : System.Windows.Application
                 "GameFreeze",
                 MessageBoxButton.OK,
                 MessageBoxImage.Information);
+            _skipExitResume = true;
             Shutdown(0);
             return;
         }
@@ -80,6 +96,7 @@ public partial class App : System.Windows.Application
         _mainWindow = new MainWindow(_engine, _configStore, OnConfigSaved);
         InitializeTrayIcon(config.Language);
         RegisterGlobalHotkey();
+        RegisterForegroundWinEventHook();
 
         _pollTimer = new DispatcherTimer
         {
@@ -117,13 +134,13 @@ public partial class App : System.Windows.Application
         {
             case "--status":
                 var snap = engine.InspectStatus();
-                Console.WriteLine($"GameFreeze mode={snap.Mode} activeGame={snap.ActiveGameName ?? "none"} frozen={snap.FrozenProcesses.Count} trimmedMb={snap.TotalFreedMb:0.0}");
+                Console.WriteLine($"GameFreeze mode={snap.Mode} activeGame={snap.ActiveGameName ?? "none"} frozen={snap.FrozenProcesses.Count} throttled={snap.ThrottledProcesses.Count} trimmedMb={snap.TotalFreedMb:0.0}");
                 return true;
 
             case "--freeze":
                 engine.RecoverOrphansOnStartup();
                 var frozen = engine.ToggleManualFreeze();
-                Console.WriteLine($"GameFreeze manual freeze active: {frozen.FrozenProcesses.Count} process(es) suspended.");
+                Console.WriteLine($"GameFreeze manual boost active: frozen={frozen.FrozenProcesses.Count}, throttled={frozen.ThrottledProcesses.Count}.");
                 return true;
 
             case "--resume":
@@ -140,6 +157,20 @@ public partial class App : System.Windows.Application
             default:
                 return false;
         }
+    }
+
+    private void RegisterForegroundWinEventHook()
+    {
+        // Trigger immediate Alt+Tab / focus switch check (<5ms) instead of waiting for timer poll.
+        _winEventDelegate = (_, _, _, _, _, _, _) => Dispatcher.BeginInvoke(RunEngineTick);
+        _winEventHook = SetWinEventHook(
+            EventSystemForeground,
+            EventSystemForeground,
+            nint.Zero,
+            _winEventDelegate,
+            0,
+            0,
+            WinEventOutOfContext);
     }
 
     private void RunEngineTick()
@@ -219,7 +250,7 @@ public partial class App : System.Windows.Application
         prevIcon?.Dispose();
 
         var tooltip = freezing
-            ? $"GameFreeze • {snapshot.FrozenProcesses.Count} frozen ({snapshot.TotalFreedMb:0.#} MB)"
+            ? $"GameFreeze • {snapshot.FrozenProcesses.Count} frozen, {snapshot.ThrottledProcesses.Count} EcoQoS ({snapshot.TotalFreedMb:0.#} MB)"
             : $"GameFreeze • {snapshot.Mode}";
         _trayIcon.Text = tooltip.Length > 63 ? tooltip[..63] : tooltip;
     }
@@ -244,7 +275,7 @@ public partial class App : System.Windows.Application
         _mainWindow.Activate();
     }
 
-    public bool ShouldMinimizeToTrayOnClose() => !_isExplicitExit && (_configStore?.Load().MinimizeToTrayOrDefault() ?? false);
+    public bool ShouldMinimizeToTrayOnClose() => !_isExplicitExit && (_configStore?.Load().MinimizeToTrayOnClose ?? true);
 
     private void RegisterGlobalHotkey()
     {
@@ -285,6 +316,12 @@ public partial class App : System.Windows.Application
         }
         _pollTimer?.Stop();
 
+        if (_winEventHook != nint.Zero)
+        {
+            UnhookWinEvent(_winEventHook);
+            _winEventHook = nint.Zero;
+        }
+
         if (_hotkeySource is not null)
         {
             UnregisterHotKey(_hotkeySource.Handle, HotkeyId);
@@ -313,9 +350,4 @@ public partial class App : System.Windows.Application
             // Never throw from exit cleanup.
         }
     }
-}
-
-internal static class FreezeConfigUiExtensions
-{
-    public static bool MinimizeToTrayOrDefault(this FreezeConfig cfg) => cfg.MinimizeToTrayOnClose;
 }

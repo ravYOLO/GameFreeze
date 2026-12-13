@@ -7,32 +7,36 @@ namespace GameFreeze.Tests;
 public class ProcessPlannerTests
 {
     [Fact]
-    public void ShouldFreezeTrueSelectsOnlyTargetsAndSkipsForegroundProtectedAndAlreadyFrozen()
+    public void ShouldBoostSeparatesHardFreezeAndSoftThrottleTargetsSafely()
     {
         var running = new List<ProcessSnapshot>
         {
             new(100, "robloxplayerbeta", 500_000_000, 100),
             new(200, "chrome", 400_000_000, 200),
             new(201, "chrome", 150_000_000, 201),
+            new(250, "discord", 220_000_000, 250),
             new(300, "msedge", 300_000_000, 300),
-            new(400, "winws", 10_000_000, 400),
-            new(500, "notepad", 20_000_000, 500)
+            new(400, "winws", 10_000_000, 400)
         };
 
         var alreadyFrozen = new Dictionary<int, FrozenEntry>
         {
             [200] = new(200, "chrome", 200, 381.5, 50.0)
         };
+        var alreadyThrottled = new Dictionary<int, ThrottledEntry>();
 
-        var targets = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "chrome", "msedge", "winws" };
+        var freezeTargets = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "chrome", "msedge", "winws" };
+        var softTargets = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "discord", "chrome" };
         var games = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "robloxplayerbeta" };
         var whitelist = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "msedge" };
 
         var plan = ProcessPlanner.BuildPlan(
-            shouldFreeze: true,
+            shouldBoostOrFreeze: true,
             running,
             alreadyFrozen,
-            targets,
+            alreadyThrottled,
+            freezeTargets,
+            softTargets,
             games,
             whitelist,
             selfPid: 9999,
@@ -40,30 +44,40 @@ public class ProcessPlannerTests
 
         Assert.Single(plan.ToSuspend);
         Assert.Equal(201, plan.ToSuspend[0].Pid);
+        Assert.Single(plan.ToSoftThrottle);
+        Assert.Equal(250, plan.ToSoftThrottle[0].Pid);
         Assert.Empty(plan.ToResume);
+        Assert.Empty(plan.ToUnthrottle);
     }
 
     [Fact]
-    public void ShouldFreezeFalseSchedulesAllFrozenEntriesForResume()
+    public void ShouldBoostFalseSchedulesAllFrozenAndThrottledForRestore()
     {
         var frozen = new Dictionary<int, FrozenEntry>
         {
-            [200] = new(200, "chrome", 200, 381.5, 50.0),
-            [201] = new(201, "firefox", 201, 200.0, 20.0)
+            [200] = new(200, "chrome", 200, 381.5, 50.0)
+        };
+        var throttled = new Dictionary<int, ThrottledEntry>
+        {
+            [250] = new(250, "discord", 250, 0x20, 210.0, 20.0)
         };
 
         var plan = ProcessPlanner.BuildPlan(
-            shouldFreeze: false,
+            shouldBoostOrFreeze: false,
             running: [],
             currentlyFrozen: frozen,
-            targetNames: new HashSet<string>(),
+            currentlyThrottled: throttled,
+            freezeTargets: new HashSet<string>(),
+            softThrottleTargets: new HashSet<string>(),
             gameNames: new HashSet<string>(),
             whitelistNames: new HashSet<string>(),
             selfPid: 9999,
             foregroundPid: null);
 
         Assert.Empty(plan.ToSuspend);
-        Assert.Equal(2, plan.ToResume.Count);
+        Assert.Empty(plan.ToSoftThrottle);
+        Assert.Single(plan.ToResume);
+        Assert.Single(plan.ToUnthrottle);
     }
 
     [Fact]
@@ -82,11 +96,13 @@ public class ProcessPlannerTests
         var whitelist = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "discord" };
 
         var plan = ProcessPlanner.BuildPlan(
-            shouldFreeze: true,
+            shouldBoostOrFreeze: true,
             running,
             frozen,
+            new Dictionary<int, ThrottledEntry>(),
             targets,
-            gameNames: new HashSet<string>(),
+            new HashSet<string>(),
+            new HashSet<string>(),
             whitelist,
             selfPid: 9999,
             foregroundPid: null);

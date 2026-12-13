@@ -4,7 +4,7 @@ namespace GameFreeze.Core.Services;
 
 public static class ProtectedProcesses
 {
-    // Critical Windows processes, shells, audio, network bypasses, and anti-cheats that must NEVER be suspended.
+    // Critical Windows processes, shells, audio, network bypasses, and anti-cheats that must NEVER be suspended/throttled.
     private static readonly HashSet<string> SacredNames = new(StringComparer.OrdinalIgnoreCase)
     {
         "system", "idle", "registry", "memory compression",
@@ -16,8 +16,9 @@ public static class ProtectedProcesses
         "audiodg", "spoolsv", "wudfhost", "dashost", "dllhost", "msdtc",
         "securityhealthservice", "msmpeng", "nissrv", "smartscreen",
         "winws", "winws2", "goodbyedpi", "tgwsproxy_windows", "amneziavpn", "radminvpn",
-        "easyanticheat", "easyanticheat_eos", "beservice", "vgk", "vgc",
+        "easyanticheat", "easyanticheat_eos", "beservice", "vgk", "vgc", "riotclientservices",
         "robloxcrashhandler", "robloxplayerinstaller",
+        "steam", "steamservice", "epicgameslauncher", "eadesktop",
         "gamefreeze", "dotnet", "devenv"
     };
 

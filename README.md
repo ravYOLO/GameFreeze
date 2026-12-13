@@ -2,12 +2,13 @@
 
 # GameFreeze
 
-**Smart, open-source Windows process suspender for gaming — frees CPU & standby RAM without closing your browser tabs or background apps.**
+**Smart, open-source Windows process suspender & FPS optimizer for gaming — freezes background bloat, throttles Discord/Spotify via EcoQoS, boosts game CPU & power plan, and resumes everything in <5 ms on `Alt+Tab`.**
 
-**Умный открытый приостановщик фонового хлама для игр на Windows — освобождает CPU и RAM без закрытия вкладок браузера, рекламы и подписок.**
+**Умный открытый оптимизатор процессов для игр на Windows — усыпляет тяжёлый фон без закрытия вкладок, переводит связь/музыку в тихий EcoQoS, поднимает приоритет игры и схему питания, а при `Alt+Tab` мгновенно всё возвращает.**
 
-[![Download](https://img.shields.io/badge/Download-v1.0.0-brightgreen?style=for-the-badge&logo=github)](https://github.com/ravYOLO/GameFreeze/releases/latest)
+[![Download](https://img.shields.io/badge/Download-v1.1.0-brightgreen?style=for-the-badge&logo=github)](https://github.com/ravYOLO/GameFreeze/releases/latest)
 ![Platform](https://img.shields.io/badge/OS-Windows%2010%20%2F%2011-0078D6?style=for-the-badge&logo=windows)
+![Games](https://img.shields.io/badge/Games-200%2B%20Built--in-38BDF8?style=for-the-badge)
 ![Tech](https://img.shields.io/badge/.NET%2010-WPF%20%2B%20Win32-512BD4?style=for-the-badge)
 [![Stars](https://img.shields.io/github/stars/ravYOLO/GameFreeze?style=for-the-badge&color=yellow)](https://github.com/ravYOLO/GameFreeze/stargazers)
 ![License](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)
@@ -16,55 +17,53 @@
 
 ---
 
-## Why GameFreeze? / Зачем нужен GameFreeze?
+## What's New in v1.1.0 / Что нового в v1.1.0
 
-Most "Game Boosters" are bloated adware that **kill** background processes (losing your browser session, tabs, or unsaved work) and run heavy services themselves.
+- **Redesigned Dark Sidebar UI:** Native Windows 11 dark titlebar, pill toggle switches, live boost badges, searchable **200+ Games** catalog by genre, individual per-process `Resume` cards, and a searchable **Pick Running App** dialog.
+- **3-Tier Real FPS Optimization (Zero Bloat):**
+  1. **Hard Freeze + Standby RAM Trim (`NtSuspendProcess` + `EmptyWorkingSet`):** Pauses browsers (`Chrome`, `Edge`, `Firefox`, `Opera GX`, `Yandex`, `WebView2`), launcher web helpers, `OneDrive`, Widgets, `Teams`, and Live Wallpapers — cutting CPU/GPU load to 0% without closing tabs.
+  2. **Soft EcoQoS Throttle (`ProcessPowerThrottling` + `BelowNormal`):** Keeps **Discord, Telegram, Spotify, OBS, qBittorrent** alive without breaking voice chat or downloads, pushing them off gaming P-cores.
+  3. **Active Game Priority Boost + Temporary Power Plan:** Elevates active game priority (`AboveNormal` or `High`) and switches Windows to **High / Ultimate Performance** while focused, automatically restoring your exact previous settings on `Alt+Tab` or exit.
+- **Instant `<5 ms` Alt+Tab Reaction:** Uses native `SetWinEventHook(EVENT_SYSTEM_FOREGROUND)` so frozen apps wake immediately when you switch windows.
+- **200+ Recognized Popular Games:** Built-in catalog covering FPS, Battle Royale, Roblox/Minecraft/Survival, MOBA/Strategy, RPG/Soulslike, Anime/Gacha/MMO, and Co-op/Simulators.
 
-**GameFreeze** solves the problem cleanly with native Windows API (`ntdll.dll` `NtSuspendProcess` / `NtResumeProcess`):
+---
 
-| Feature | GameFreeze | Typical "Game Boosters" | Killing Processes Manually |
+## Why GameFreeze vs "Game Boosters"?
+
+| Feature | GameFreeze | Typical "Game Boosters" | Manual Task Killing |
 | :--- | :---: | :---: | :---: |
-| **Keeps all browser tabs & windows intact** | **Yes** | Kills processes | Loses tabs / state |
-| **Instant auto-resume on Alt+Tab** | **Yes** | Rare / laggy | Manual reopen |
-| **Zero ads, telemetry, or subscriptions** | **Yes (MIT)** | Bloated / paid | N/A |
-| **Anti-cheat & Windows OS safe guardrails** | **Yes** | Often risky | Can break system/audio |
-| **PID + StartTime crash-recovery journal** | **Yes** | No | No |
-| **Standby RAM Trim (`EmptyWorkingSet`)** | **Yes** | Heavy wrappers | No |
-
-### Русское описание
-
-Пока вы играете (например, в **Roblox, CS2, Valorant, Fortnite, Minecraft, Dota 2, GTA V** и любые свои игры), **GameFreeze** автоматически:
-1. Находит запущенную игру и **мягко усыпляет (`NtSuspendProcess`)** тяжёлые фоновые процессы (Chrome, Edge, Firefox, Opera GX, Яндекс Браузер, Steam/Epic WebHelper, Wallpaper Engine и др.) — они перестают тратить CPU и GPU, но **не закрываются**.
-2. По желанию **сбрасывает кэш памяти (`EmptyWorkingSet`)**, мгновенно освобождая RAM для игры.
-3. **Мгновенно размораживает фон при `Alt+Tab`** (чтобы браузер отвечал сразу же) и при выходе из игры.
-4. **Не трогает Discord, Telegram и закачки по умолчанию** — звонки и загрузки продолжаются без обрывов (при желании их можно включить галочкой).
+| **Keeps browser tabs & sessions intact** | **Yes** | Kills apps | Loses tabs |
+| **Keeps Discord/Spotify alive via EcoQoS** | **Yes** | No | Cuts voice/music |
+| **Instant `<5 ms` Alt+Tab resume** | **Yes** | Laggy / polling | Manual reopen |
+| **200+ auto-detected games** | **Yes** | Often paid | Manual |
+| **Temporary Game CPU + Power Plan boost** | **Yes (reversible)** | Leaves tweaks behind | Manual |
+| **Crash-proof PID+StartTime recovery** | **Yes** | No | No |
+| **Zero ads, telemetry, or subscriptions** | **Yes (MIT)** | Adware/paid | N/A |
 
 ---
 
 ## Safety Guarantees / Гарантии безопасности
 
-- **Anti-Cheat Safe:** GameFreeze **never injects DLLs** and **never modifies game memory or files**. Only user-chosen background applications are paused.
-- **Sacred System Allowlist:** Critical Windows processes (`csrss`, `dwm`, `explorer`, `svchost`, `audiodg`), DPI bypass tools (`winws`, `goodbyedpi`, `TgWsProxy_windows`), anti-cheats (`EasyAntiCheat`, `vgk`, `BEService`), and the active game itself are **hard-blocked from ever being suspended**.
-- **Crash-Proof Journal (`%LocalAppData%\GameFreeze\frozen-state.json`):** Stores suspended `(PID, StartTimeUtcTicks, Name)` atomically. On clean exit, Ctrl+Shift+F12, Windows shutdown, or startup after a crash, suspended apps are automatically resumed — and PID reuse timestamps are checked so an unrelated app is never touched.
+- **Anti-Cheat Safe:** GameFreeze **never injects DLLs** and **never modifies game memory or files**.
+- **Sacred System Protection:** Windows core processes (`csrss`, `dwm`, `explorer`, `svchost`, `audiodg`), DPI bypasses (`winws`, `goodbyedpi`, `TgWsProxy_windows`), anti-cheats (`EasyAntiCheat`, `vgk`, `BEService`), launchers (`steam`, `epicgameslauncher`, `eadesktop`), and the active game are **hard-blocked from suspension/throttling**.
+- **Atomic Crash Recovery (`%LocalAppData%\GameFreeze\frozen-state.json`):** Tracks `(PID, StartTimeUtcTicks, Name)`, original priorities, and previous Windows Power Scheme GUID so every optimization reverts safely even after a crash or OS shutdown.
 
 ---
 
 ## Quick Start / Быстрый старт
 
-1. Download **`GameFreeze-win-x64-standalone.zip`** (no runtime needed) or **`GameFreeze-win-x64-light.zip`** (.NET 10 Desktop Runtime required) from [**Releases**](https://github.com/ravYOLO/GameFreeze/releases/latest).
-2. Extract anywhere and run `GameFreeze.exe`.
-3. Select the background app categories you want to freeze (Browsers, Launchers, Live Wallpapers are enabled by default).
-4. Launch your game — or press **`Ctrl + Shift + F12`** anytime to toggle freeze manually.
+1. Download **`GameFreeze-win-x64-standalone.zip`** (portable, no runtime required) or **`GameFreeze-win-x64-light.zip`** (.NET 10 Desktop Runtime required) from [**Releases**](https://github.com/ravYOLO/GameFreeze/releases/latest).
+2. Extract and launch `GameFreeze.exe`.
+3. Launch any of the 200+ supported games (or add your own via **+ Pick Running App**), or press **`Ctrl + Shift + F12`** anytime.
 
-### CLI Mode / Режим командной строки
-
-You can also integrate `GameFreeze.exe` into `.bat` scripts (for example alongside `zapret`):
+### CLI Mode
 
 ```powershell
 GameFreeze.exe --minimized   # Launch quietly in the system tray
-GameFreeze.exe --status      # Print active game & frozen count (read-only)
-GameFreeze.exe --freeze      # Toggle manual freeze via CLI
-GameFreeze.exe --resume      # Resume all suspended processes safely
+GameFreeze.exe --status      # Print active game, boost state & frozen count (read-only)
+GameFreeze.exe --freeze      # Toggle manual boost via CLI
+GameFreeze.exe --resume      # Restore all suspended/throttled processes & power plan
 ```
 
 ---
@@ -84,6 +83,6 @@ dotnet publish src/GameFreeze.App/GameFreeze.App.csproj -c Release -r win-x64 --
 
 ## Support & Contribute / Поддержать проект
 
-If `GameFreeze` freed up FPS and RAM without killing your tabs, leave a **Star (⭐)** on GitHub! Ideas for presets, games, or improvements are always welcome in [**Issues**](https://github.com/ravYOLO/GameFreeze/issues).
+If **GameFreeze** gave you smoother FPS without closing your tabs, leave a **Star (⭐)** on GitHub!
 
 Licensed under the [MIT License](./LICENSE).

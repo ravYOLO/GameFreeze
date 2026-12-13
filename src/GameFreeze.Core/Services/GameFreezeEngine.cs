@@ -5,11 +5,12 @@ namespace GameFreeze.Core.Services;
 
 public sealed class GameFreezeEngine
 {
-    private const int MaxLogEntries = 80;
+    private const int MaxLogEntries = 100;
     private readonly object _sync = new();
     private readonly IProcessControl _processControl;
     private readonly FrozenStateJournal _journal;
     private readonly Dictionary<int, FrozenEntry> _frozen = new();
+    private readonly Dictionary<int, ThrottledEntry> _throttled = new();
     private readonly List<string> _events = [];
 
     private FreezeConfig _config;
@@ -18,6 +19,8 @@ public sealed class GameFreezeEngine
     private string? _activeGameName;
     private int? _activeGamePid;
     private bool _isGameForeground;
+    private BoostedGameEntry? _boostedGame;
+    private Guid? _previousPowerScheme;
 
     public GameFreezeEngine(
         IProcessControl processControl,
@@ -61,8 +64,8 @@ public sealed class GameFreezeEngine
         {
             _manualFreezeOverride = !_manualFreezeOverride;
             AddEvent(_manualFreezeOverride
-                ? "Manual freeze enabled via toggle/hotkey"
-                : "Manual freeze disabled — resuming processes");
+                ? "Manual boost enabled (hotkey/button)"
+                : "Manual boost disabled — restoring all processes");
             return TickInternal();
         }
     }
@@ -84,41 +87,70 @@ public sealed class GameFreezeEngine
             var (detectedGame, isForeground) = DetectActiveGame(running, _config.GetNormalizedGameNames(), foregroundPid);
             var persisted = _journal.Load();
 
-            var mode = _manualFreezeOverride || persisted.Count > 0
+            var activeFrozen = _frozen.Count > 0 ? _frozen.Values.ToList() : persisted.Frozen;
+            var activeThrottled = _throttled.Count > 0 ? _throttled.Values.ToList() : persisted.Throttled;
+            var mode = _manualFreezeOverride || activeFrozen.Count > 0 || activeThrottled.Count > 0
                 ? EngineMode.Freezing
                 : (!_config.AutoFreezeEnabled ? EngineMode.Disabled : (detectedGame is null ? EngineMode.Idle : (_config.ResumeOnAltTab && !isForeground ? EngineMode.PausedOnAltTab : EngineMode.Freezing)));
 
-            var activeEntries = _frozen.Count > 0 ? _frozen.Values.ToList() : persisted.ToList();
-            return new FreezeStatusSnapshot(
+            return BuildSnapshot(
                 mode,
                 detectedGame?.Name,
                 detectedGame?.Pid,
                 isForeground,
-                activeEntries,
-                Math.Round(activeEntries.Sum(e => e.FreedMb), 1),
-                Math.Round(activeEntries.Sum(e => e.WorkingSetBeforeMb), 1),
-                _events.AsReadOnly());
+                _boostedGame is not null || persisted.BoostedGame is not null,
+                _previousPowerScheme.HasValue || !string.IsNullOrWhiteSpace(persisted.PreviousPowerSchemeGuid),
+                activeFrozen,
+                activeThrottled);
         }
     }
 
-    public FreezeStatusSnapshot ResumeAll(string reason = "Resumed all")
+    public FreezeStatusSnapshot ResumeSingleProcess(int pid)
+    {
+        lock (_sync)
+        {
+            var running = _processControl.GetRunningProcesses().ToDictionary(p => p.Pid);
+            if (_frozen.TryGetValue(pid, out var frozen))
+            {
+                ResumeEntries([frozen], running);
+            }
+
+            if (_throttled.TryGetValue(pid, out var throttled))
+            {
+                RestoreThrottled([throttled], running);
+            }
+
+            SaveJournal();
+            return BuildSnapshotFromState();
+        }
+    }
+
+    public FreezeStatusSnapshot ResumeAll(string reason = "Restored all processes")
     {
         lock (_sync)
         {
             _manualFreezeOverride = false;
-            ResumeEntries(_frozen.Values.ToList());
+            var running = _processControl.GetRunningProcesses().ToDictionary(p => p.Pid);
+            ResumeEntries(_frozen.Values.ToList(), running);
+            RestoreThrottled(_throttled.Values.ToList(), running);
+            RestoreBoostedGame(running);
+            RestorePowerPlan();
+            SaveJournal();
+
             _mode = _config.AutoFreezeEnabled ? EngineMode.Idle : EngineMode.Disabled;
             AddEvent(reason);
-            return BuildSnapshot();
+            return BuildSnapshotFromState();
         }
     }
 
     private FreezeStatusSnapshot TickInternal()
     {
         var running = _processControl.GetRunningProcesses();
+        var runningByPid = running.ToDictionary(p => p.Pid);
         var foregroundPid = _processControl.GetForegroundProcessId();
         var gameNames = _config.GetNormalizedGameNames();
-        var targetNames = _config.GetEffectiveTargetNames();
+        var freezeTargets = _config.GetEffectiveTargetNames();
+        var softTargets = _config.GetEffectiveSoftThrottleNames();
         var whitelist = _config.GetNormalizedWhitelist();
 
         var (detectedGame, isForeground) = DetectActiveGame(running, gameNames, foregroundPid);
@@ -126,41 +158,42 @@ public sealed class GameFreezeEngine
         _activeGamePid = detectedGame?.Pid;
         _isGameForeground = isForeground;
 
-        bool shouldFreeze;
+        bool shouldBoost;
         if (_manualFreezeOverride)
         {
-            shouldFreeze = true;
+            shouldBoost = true;
             _mode = EngineMode.ManualFreeze;
         }
         else if (!_config.AutoFreezeEnabled)
         {
-            shouldFreeze = false;
+            shouldBoost = false;
             _mode = EngineMode.Disabled;
         }
         else if (detectedGame is null)
         {
-            shouldFreeze = false;
+            shouldBoost = false;
             _mode = EngineMode.Idle;
         }
         else if (_config.ResumeOnAltTab && !isForeground)
         {
-            shouldFreeze = false;
+            shouldBoost = false;
             _mode = EngineMode.PausedOnAltTab;
         }
         else
         {
-            shouldFreeze = true;
+            shouldBoost = true;
             _mode = EngineMode.Freezing;
         }
 
-        // Remove entries whose PID exited or was replaced by another process before planning.
-        PruneExitedOrReplaced(running);
+        PruneStaleTrackedEntries(runningByPid);
 
         var plan = ProcessPlanner.BuildPlan(
-            shouldFreeze,
+            shouldBoost,
             running,
             _frozen,
-            targetNames,
+            _throttled,
+            freezeTargets,
+            softTargets,
             gameNames,
             whitelist,
             _processControl.CurrentProcessId,
@@ -168,7 +201,12 @@ public sealed class GameFreezeEngine
 
         if (plan.ToResume.Count > 0)
         {
-            ResumeEntries(plan.ToResume);
+            ResumeEntries(plan.ToResume, runningByPid);
+        }
+
+        if (plan.ToUnthrottle.Count > 0)
+        {
+            RestoreThrottled(plan.ToUnthrottle, runningByPid);
         }
 
         if (plan.ToSuspend.Count > 0)
@@ -176,7 +214,14 @@ public sealed class GameFreezeEngine
             SuspendProcesses(plan.ToSuspend, gameNames, whitelist);
         }
 
-        return BuildSnapshot();
+        if (plan.ToSoftThrottle.Count > 0)
+        {
+            ApplySoftThrottle(plan.ToSoftThrottle, gameNames, whitelist);
+        }
+
+        ApplyGameBoostAndPowerPlan(shouldBoost, detectedGame, runningByPid);
+        SaveJournal();
+        return BuildSnapshotFromState();
     }
 
     private static (ProcessSnapshot? Game, bool IsForeground) DetectActiveGame(
@@ -204,37 +249,31 @@ public sealed class GameFreezeEngine
             }
         }
 
-        // Pick the heaviest matching game instance if not focused right now.
         var primary = matchingGames.OrderByDescending(g => g.WorkingSetBytes).First();
         return (primary, false);
     }
 
-    private void PruneExitedOrReplaced(IReadOnlyList<ProcessSnapshot> running)
+    private void PruneStaleTrackedEntries(IReadOnlyDictionary<int, ProcessSnapshot> runningByPid)
     {
-        if (_frozen.Count == 0)
+        foreach (var kv in _frozen.ToList())
         {
-            return;
-        }
-
-        var byPid = running.ToDictionary(p => p.Pid);
-        var stalePids = new List<int>();
-        foreach (var kv in _frozen)
-        {
-            if (!byPid.TryGetValue(kv.Key, out var live)
-                || !string.Equals(live.Name, kv.Value.Name, StringComparison.OrdinalIgnoreCase)
-                || (kv.Value.StartTimeUtcTicks != 0 && live.StartTimeUtcTicks != kv.Value.StartTimeUtcTicks))
+            if (!FrozenStateJournal.MatchesLiveProcess(runningByPid, kv.Key, kv.Value.Name, kv.Value.StartTimeUtcTicks))
             {
-                stalePids.Add(kv.Key);
+                _frozen.Remove(kv.Key);
             }
         }
 
-        if (stalePids.Count > 0)
+        foreach (var kv in _throttled.ToList())
         {
-            foreach (var pid in stalePids)
+            if (!FrozenStateJournal.MatchesLiveProcess(runningByPid, kv.Key, kv.Value.Name, kv.Value.StartTimeUtcTicks))
             {
-                _frozen.Remove(pid);
+                _throttled.Remove(kv.Key);
             }
-            _journal.Save(_frozen.Values);
+        }
+
+        if (_boostedGame is { } g && !FrozenStateJournal.MatchesLiveProcess(runningByPid, g.Pid, g.Name, g.StartTimeUtcTicks))
+        {
+            _boostedGame = null;
         }
     }
 
@@ -256,63 +295,238 @@ public sealed class GameFreezeEngine
                 continue;
             }
 
-            long trimmedBytes = _config.TrimMemoryOnFreeze ? _processControl.TrimWorkingSet(proc.Pid) : 0;
-            var beforeMb = Math.Round(proc.WorkingSetBytes / (1024.0 * 1024.0), 1);
-            var freedMb = Math.Round(trimmedBytes / (1024.0 * 1024.0), 1);
-
-            _frozen[proc.Pid] = new FrozenEntry(proc.Pid, proc.Name, proc.StartTimeUtcTicks, beforeMb, freedMb);
+            var trimmedBytes = _config.TrimMemoryOnFreeze ? _processControl.TrimWorkingSet(proc.Pid) : 0;
+            _frozen[proc.Pid] = new FrozenEntry(
+                proc.Pid,
+                proc.Name,
+                proc.StartTimeUtcTicks,
+                ToMb(proc.WorkingSetBytes),
+                ToMb(trimmedBytes));
             count++;
         }
 
         if (count > 0)
         {
-            _journal.Save(_frozen.Values);
-            AddEvent($"Frozen {count} process(es)");
+            AddEvent($"Frozen {count} background process(es)");
         }
     }
 
-    private void ResumeEntries(IReadOnlyList<FrozenEntry> entries)
+    private void ApplySoftThrottle(
+        IReadOnlyList<ProcessSnapshot> candidates,
+        IReadOnlySet<string> gameNames,
+        IReadOnlySet<string> whitelist)
     {
         var count = 0;
-        var running = _processControl.GetRunningProcesses().ToDictionary(p => p.Pid);
+        foreach (var proc in candidates)
+        {
+            if (ProtectedProcesses.IsProtected(proc.Pid, proc.Name, _processControl.CurrentProcessId, gameNames, whitelist))
+            {
+                continue;
+            }
 
+            var origPriority = _processControl.TryGetPriorityClass(proc.Pid) ?? WinProcessControl.PriorityNormal;
+            var ecoSet = _processControl.SetEcoQoS(proc.Pid, true);
+            var prioSet = _processControl.SetPriorityClass(proc.Pid, WinProcessControl.PriorityBelowNormal);
+            if (!ecoSet && !prioSet)
+            {
+                continue;
+            }
+
+            var trimmed = _config.TrimMemoryOnFreeze ? _processControl.TrimWorkingSet(proc.Pid) : 0;
+            _throttled[proc.Pid] = new ThrottledEntry(
+                proc.Pid,
+                proc.Name,
+                proc.StartTimeUtcTicks,
+                origPriority,
+                ToMb(proc.WorkingSetBytes),
+                ToMb(trimmed));
+            count++;
+        }
+
+        if (count > 0)
+        {
+            AddEvent($"Applied EcoQoS + BelowNormal to {count} process(es)");
+        }
+    }
+
+    private void ApplyGameBoostAndPowerPlan(
+        bool shouldBoost,
+        ProcessSnapshot? detectedGame,
+        IReadOnlyDictionary<int, ProcessSnapshot> runningByPid)
+    {
+        if (shouldBoost && _config.BoostGamePriority && detectedGame is not null)
+        {
+            var desiredPriority = _config.UseHighPriorityClass
+                ? WinProcessControl.PriorityHigh
+                : WinProcessControl.PriorityAboveNormal;
+
+            if (_boostedGame is not null && _boostedGame.Pid != detectedGame.Pid)
+            {
+                RestoreBoostedGame(runningByPid);
+            }
+
+            if (_boostedGame is null)
+            {
+                var orig = _processControl.TryGetPriorityClass(detectedGame.Pid) ?? WinProcessControl.PriorityNormal;
+                if (orig != desiredPriority && _processControl.SetPriorityClass(detectedGame.Pid, desiredPriority))
+                {
+                    _boostedGame = new BoostedGameEntry(detectedGame.Pid, detectedGame.Name, detectedGame.StartTimeUtcTicks, orig);
+                    AddEvent($"Boosted {detectedGame.Name} CPU priority");
+                }
+            }
+        }
+        else if (_boostedGame is not null)
+        {
+            RestoreBoostedGame(runningByPid);
+        }
+
+        if (shouldBoost && _config.SwitchHighPerfPowerPlan)
+        {
+            if (!_previousPowerScheme.HasValue)
+            {
+                var current = _processControl.GetActivePowerScheme();
+                var highPerf = _processControl.FindHighPerformanceScheme();
+                if (current.HasValue && highPerf.HasValue && current.Value != highPerf.Value
+                    && _processControl.SetActivePowerScheme(highPerf.Value))
+                {
+                    _previousPowerScheme = current.Value;
+                    AddEvent("Switched Windows power plan to High/Ultimate Performance");
+                }
+            }
+        }
+        else if (_previousPowerScheme.HasValue)
+        {
+            RestorePowerPlan();
+        }
+    }
+
+    private void ResumeEntries(IReadOnlyList<FrozenEntry> entries, IReadOnlyDictionary<int, ProcessSnapshot> runningByPid)
+    {
+        var count = 0;
         foreach (var entry in entries)
         {
-            if (running.TryGetValue(entry.Pid, out var live)
-                && string.Equals(live.Name, entry.Name, StringComparison.OrdinalIgnoreCase)
-                && (entry.StartTimeUtcTicks == 0 || live.StartTimeUtcTicks == entry.StartTimeUtcTicks))
+            if (FrozenStateJournal.MatchesLiveProcess(runningByPid, entry.Pid, entry.Name, entry.StartTimeUtcTicks)
+                && _processControl.ResumeProcess(entry.Pid))
             {
-                if (_processControl.ResumeProcess(entry.Pid))
+                count++;
+            }
+            _frozen.Remove(entry.Pid);
+        }
+
+        if (count > 0)
+        {
+            AddEvent($"Resumed {count} frozen process(es)");
+        }
+    }
+
+    private void RestoreThrottled(IReadOnlyList<ThrottledEntry> entries, IReadOnlyDictionary<int, ProcessSnapshot> runningByPid)
+    {
+        var count = 0;
+        foreach (var entry in entries)
+        {
+            if (FrozenStateJournal.MatchesLiveProcess(runningByPid, entry.Pid, entry.Name, entry.StartTimeUtcTicks))
+            {
+                _ = _processControl.SetEcoQoS(entry.Pid, false);
+                var orig = entry.OriginalPriorityClass > 0 ? entry.OriginalPriorityClass : WinProcessControl.PriorityNormal;
+                if (_processControl.SetPriorityClass(entry.Pid, orig))
                 {
                     count++;
                 }
             }
-
-            _frozen.Remove(entry.Pid);
+            _throttled.Remove(entry.Pid);
         }
 
-        _journal.Save(_frozen.Values);
         if (count > 0)
         {
-            AddEvent($"Resumed {count} process(es)");
+            AddEvent($"Restored {count} EcoQoS-throttled process(es)");
         }
     }
 
-    private FreezeStatusSnapshot BuildSnapshot()
+    private void RestoreBoostedGame(IReadOnlyDictionary<int, ProcessSnapshot> runningByPid)
     {
-        var entries = _frozen.Values.OrderByDescending(e => e.WorkingSetBeforeMb).ToList();
-        var totalFreed = Math.Round(entries.Sum(e => e.FreedMb), 1);
-        var totalWs = Math.Round(entries.Sum(e => e.WorkingSetBeforeMb), 1);
-        return new FreezeStatusSnapshot(
+        if (_boostedGame is not { } g)
+        {
+            return;
+        }
+
+        if (FrozenStateJournal.MatchesLiveProcess(runningByPid, g.Pid, g.Name, g.StartTimeUtcTicks))
+        {
+            var orig = g.OriginalPriorityClass > 0 ? g.OriginalPriorityClass : WinProcessControl.PriorityNormal;
+            if (_processControl.SetPriorityClass(g.Pid, orig))
+            {
+                AddEvent($"Restored {g.Name} priority");
+            }
+        }
+
+        _boostedGame = null;
+    }
+
+    private void RestorePowerPlan()
+    {
+        if (!_previousPowerScheme.HasValue)
+        {
+            return;
+        }
+
+        if (_processControl.SetActivePowerScheme(_previousPowerScheme.Value))
+        {
+            AddEvent("Restored previous Windows power plan");
+        }
+        _previousPowerScheme = null;
+    }
+
+    private void SaveJournal()
+    {
+        _journal.Save(new JournalState(
+            _frozen.Values.ToList(),
+            _throttled.Values.ToList(),
+            _boostedGame,
+            _previousPowerScheme?.ToString("D")));
+    }
+
+    private FreezeStatusSnapshot BuildSnapshotFromState()
+    {
+        return BuildSnapshot(
             _mode,
             _activeGameName,
             _activeGamePid,
             _isGameForeground,
-            entries,
+            _boostedGame is not null,
+            _previousPowerScheme.HasValue,
+            _frozen.Values.ToList(),
+            _throttled.Values.ToList());
+    }
+
+    private FreezeStatusSnapshot BuildSnapshot(
+        EngineMode mode,
+        string? activeGameName,
+        int? activeGamePid,
+        bool isGameForeground,
+        bool isGameBoosted,
+        bool isHighPerfPowerActive,
+        IReadOnlyList<FrozenEntry> frozen,
+        IReadOnlyList<ThrottledEntry> throttled)
+    {
+        var sortedFrozen = frozen.OrderByDescending(f => f.WorkingSetBeforeMb).ToList();
+        var sortedThrottled = throttled.OrderByDescending(t => t.WorkingSetBeforeMb).ToList();
+        var totalFreed = Math.Round(sortedFrozen.Sum(f => f.FreedMb) + sortedThrottled.Sum(t => t.FreedMb), 1);
+        var totalWs = Math.Round(sortedFrozen.Sum(f => f.WorkingSetBeforeMb), 1);
+
+        return new FreezeStatusSnapshot(
+            mode,
+            activeGameName,
+            activeGamePid,
+            isGameForeground,
+            isGameBoosted,
+            isHighPerfPowerActive,
+            sortedFrozen,
+            sortedThrottled,
             totalFreed,
             totalWs,
             _events.AsReadOnly());
     }
+
+    private static double ToMb(long bytes) => Math.Round(bytes / (1024.0 * 1024.0), 1);
 
     private void AddEvent(string message)
     {

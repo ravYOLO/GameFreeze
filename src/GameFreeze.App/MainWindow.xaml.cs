@@ -1,6 +1,8 @@
 using System.ComponentModel;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Interop;
 using System.Windows.Media;
 using GameFreeze.App.Assets;
 using GameFreeze.App.Localization;
@@ -10,8 +12,29 @@ using GameFreeze.Core.Services;
 
 namespace GameFreeze.App;
 
+public sealed record ControlledProcessRow(
+    int Pid,
+    string Name,
+    string ModeTag,
+    string DetailText,
+    string ResumeLabel,
+    System.Windows.Media.Brush BadgeBrush);
+
+public sealed record GameListDisplayItem(
+    string ProcessName,
+    string DisplayText,
+    string Category)
+{
+    public override string ToString() => DisplayText;
+}
+
 public partial class MainWindow : Window
 {
+    private const int DwmwaUseImmersiveDarkMode = 20;
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(nint hwnd, int attr, ref int attrValue, int attrSize);
+
     private readonly GameFreezeEngine _engine;
     private readonly ConfigStore _configStore;
     private readonly Action<FreezeConfig> _onConfigSaved;
@@ -20,6 +43,8 @@ public partial class MainWindow : Window
     private FreezeConfig _config;
     private UiStrings _strings;
     private bool _suppressEvents;
+    private bool _hideLogUntilNew;
+    private int _lastSeenEventCount;
 
     public MainWindow(
         GameFreezeEngine engine,
@@ -34,8 +59,22 @@ public partial class MainWindow : Window
         _strings = new UiStrings(_config.Language);
 
         Icon = IconFactory.CreateWindowImageSource();
+        SourceInitialized += (_, _) => EnableDarkTitleBar();
+
         LoadConfigIntoUi();
         ApplyLocalization();
+    }
+
+    private void EnableDarkTitleBar()
+    {
+        var hwnd = new WindowInteropHelper(this).Handle;
+        if (hwnd == nint.Zero)
+        {
+            return;
+        }
+
+        var useDark = 1;
+        _ = DwmSetWindowAttribute(hwnd, DwmwaUseImmersiveDarkMode, ref useDark, sizeof(int));
     }
 
     public void ApplySnapshot(FreezeStatusSnapshot snapshot)
@@ -57,8 +96,12 @@ public partial class MainWindow : Window
 
         if (snapshot.ActiveGameName is not null)
         {
-            ActiveGameValue.Text = $"{snapshot.ActiveGameName} (PID {snapshot.ActiveGamePid})";
+            var gameMeta = PresetCatalog.PopularGames.FirstOrDefault(g =>
+                g.ProcessName.Equals(snapshot.ActiveGameName, StringComparison.OrdinalIgnoreCase));
+            var friendly = gameMeta is not null ? $"{gameMeta.DisplayName} ({snapshot.ActiveGameName}.exe)" : snapshot.ActiveGameName;
+            ActiveGameValue.Text = $"{friendly} • PID {snapshot.ActiveGamePid}";
             ActiveGameSub.Text = snapshot.IsGameForeground ? _strings.ForegroundBadge : _strings.BackgroundBadge;
+            ActiveGameSub.Foreground = (System.Windows.Media.Brush)FindResource(snapshot.IsGameForeground ? "AccentGreen" : "AccentAmber");
         }
         else
         {
@@ -66,7 +109,15 @@ public partial class MainWindow : Window
             ActiveGameSub.Text = string.Empty;
         }
 
-        FrozenCountValue.Text = snapshot.FrozenProcesses.Count.ToString();
+        var boosts = new List<string>();
+        if (snapshot.IsGameBoosted) boosts.Add(_strings.IsRu ? "CPU Буст игры" : "Game CPU Boost");
+        if (snapshot.IsHighPerfPowerActive) boosts.Add(_strings.IsRu ? "Макс. питание" : "High Perf Power");
+        if (snapshot.ThrottledProcesses.Count > 0) boosts.Add($"EcoQoS ×{snapshot.ThrottledProcesses.Count}");
+        var boostSummary = boosts.Count > 0 ? string.Join("  •  ", boosts) : _strings.BoostNone;
+        ActiveBoostsValue.Text = boostSummary;
+        BoostChipsText.Text = boosts.Count > 0 ? boostSummary : string.Empty;
+
+        FrozenCountValue.Text = $"{snapshot.FrozenProcesses.Count} / {snapshot.ThrottledProcesses.Count}";
         FreedRamValue.Text = $"{snapshot.TotalFreedMb:0.#} MB";
         SuspendedFootprintText.Text = string.Format(_strings.SuspendedFootprintFormat, snapshot.TotalSuspendedWorkingSetMb);
 
@@ -74,24 +125,86 @@ public partial class MainWindow : Window
             ? _strings.BtnResumeAll
             : _strings.BtnManualFreeze;
 
-        FrozenListBox.ItemsSource = snapshot.FrozenProcesses
-            .Select(f => $"{f.Name,-24} PID:{f.Pid,-7} Trim:{f.FreedMb,5:0.#}MB (WS:{f.WorkingSetBeforeMb,5:0.#}MB)")
-            .ToList();
-        EventLogListBox.ItemsSource = snapshot.RecentEvents;
+        var freezeBrush = new SolidColorBrush(System.Windows.Media.Color.FromRgb(2, 132, 199));
+        var softBrush = new SolidColorBrush(System.Windows.Media.Color.FromRgb(124, 58, 237));
+        var rows = new List<ControlledProcessRow>(snapshot.FrozenProcesses.Count + snapshot.ThrottledProcesses.Count);
+
+        foreach (var f in snapshot.FrozenProcesses)
+        {
+            rows.Add(new ControlledProcessRow(
+                f.Pid,
+                $"{f.Name}.exe",
+                "FROZEN",
+                $"PID {f.Pid}  •  Trim: {f.FreedMb:0.#} MB  •  WS: {f.WorkingSetBeforeMb:0.#} MB",
+                _strings.BtnResumeOne,
+                freezeBrush));
+        }
+
+        foreach (var t in snapshot.ThrottledProcesses)
+        {
+            rows.Add(new ControlledProcessRow(
+                t.Pid,
+                $"{t.Name}.exe",
+                "ECOQOS",
+                $"PID {t.Pid}  •  Trim: {t.FreedMb:0.#} MB  •  WS: {t.WorkingSetBeforeMb:0.#} MB",
+                _strings.BtnResumeOne,
+                softBrush));
+        }
+
+        ControlledProcessList.ItemsSource = rows;
+        NoControlledText.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+
+        if (_hideLogUntilNew && snapshot.RecentEvents.Count <= _lastSeenEventCount)
+        {
+            EventLogListBox.ItemsSource = Array.Empty<string>();
+        }
+        else
+        {
+            _hideLogUntilNew = false;
+            _lastSeenEventCount = snapshot.RecentEvents.Count;
+            EventLogListBox.ItemsSource = snapshot.RecentEvents;
+        }
     }
 
     private void LoadConfigIntoUi()
     {
         _suppressEvents = true;
+
         ChkAutoFreeze.IsChecked = _config.AutoFreezeEnabled;
         ChkAltTab.IsChecked = _config.ResumeOnAltTab;
         ChkTrimRam.IsChecked = _config.TrimMemoryOnFreeze;
+        ChkGamePriority.IsChecked = _config.BoostGamePriority;
+        ChkHighPriority.IsChecked = _config.UseHighPriorityClass;
+        ChkSoftThrottle.IsChecked = _config.EnableSoftThrottle;
+        ChkPowerPlan.IsChecked = _config.SwitchHighPerfPowerPlan;
         ChkStartup.IsChecked = _config.StartWithWindows;
         ChkMinTray.IsChecked = _config.MinimizeToTrayOnClose;
 
+        SyncDashboardQuickSwitches();
+        PopulateGameCategories();
         RefreshProcessListBoxes();
         BuildPresetCheckboxes();
+
         _suppressEvents = false;
+    }
+
+    private void SyncDashboardQuickSwitches()
+    {
+        ChkDashAutoFreeze.IsChecked = ChkAutoFreeze.IsChecked;
+        ChkDashAltTab.IsChecked = ChkAltTab.IsChecked;
+        ChkDashSoft.IsChecked = ChkSoftThrottle.IsChecked;
+        ChkDashPriority.IsChecked = ChkGamePriority.IsChecked;
+        ChkDashPowerPlan.IsChecked = ChkPowerPlan.IsChecked;
+    }
+
+    private void PopulateGameCategories()
+    {
+        var prev = GameCategoryCombo.SelectedItem as string;
+        var categories = new List<string> { _strings.AllCategories };
+        categories.AddRange(PresetCatalog.PopularGames.Select(g => g.Category).Distinct());
+        categories.Add("Custom");
+        GameCategoryCombo.ItemsSource = categories;
+        GameCategoryCombo.SelectedIndex = prev is not null && categories.Contains(prev) ? categories.IndexOf(prev) : 0;
     }
 
     private void BuildPresetCheckboxes()
@@ -102,86 +215,190 @@ public partial class MainWindow : Window
 
         foreach (var group in PresetCatalog.BackgroundPresets)
         {
+            var card = new Border
+            {
+                Background = (System.Windows.Media.Brush)FindResource("BgCard"),
+                BorderBrush = (System.Windows.Media.Brush)FindResource("BorderSubtle"),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(10),
+                Padding = new Thickness(14, 12, 14, 12),
+                Margin = new Thickness(0, 0, 0, 10)
+            };
+
+            var title = _strings.IsRu ? group.NameRu : group.NameEn;
+            var desc = _strings.IsRu ? group.DescriptionRu : group.DescriptionEn;
+            var badgeText = group.IsSoftThrottleGroup ? "EcoQoS" : "Freeze";
+
             var cb = new System.Windows.Controls.CheckBox
             {
-                Style = (Style)FindResource("ModernCheckBox"),
+                Style = (Style)FindResource("ToggleSwitch"),
                 IsChecked = enabled.Contains(group.Id),
-                Margin = new Thickness(0, 0, 0, 10),
                 Content = new StackPanel
                 {
                     Children =
                     {
-                        new TextBlock
+                        new StackPanel
                         {
-                            Name = "Title",
-                            Text = _strings.IsRu ? group.NameRu : group.NameEn,
-                            FontWeight = FontWeights.SemiBold,
-                            Foreground = (System.Windows.Media.Brush)FindResource("TextPrimary")
+                            Orientation = System.Windows.Controls.Orientation.Horizontal,
+                            Children =
+                            {
+                                new TextBlock
+                                {
+                                    Text = title,
+                                    FontSize = 13.5,
+                                    FontWeight = FontWeights.SemiBold,
+                                    Foreground = (System.Windows.Media.Brush)FindResource("TextPrimary")
+                                },
+                                new Border
+                                {
+                                    Background = new SolidColorBrush(group.IsSoftThrottleGroup
+                                        ? System.Windows.Media.Color.FromRgb(49, 34, 82)
+                                        : System.Windows.Media.Color.FromRgb(22, 34, 53)),
+                                    CornerRadius = new CornerRadius(5),
+                                    Padding = new Thickness(6, 1, 6, 1),
+                                    Margin = new Thickness(8, 0, 0, 0),
+                                    Child = new TextBlock
+                                    {
+                                        Text = badgeText,
+                                        FontSize = 10.5,
+                                        FontWeight = FontWeights.Bold,
+                                        Foreground = (System.Windows.Media.Brush)FindResource(group.IsSoftThrottleGroup ? "AccentPurple" : "AccentCyan")
+                                    }
+                                }
+                            }
                         },
                         new TextBlock
                         {
-                            Name = "Desc",
-                            Text = _strings.IsRu ? group.DescriptionRu : group.DescriptionEn,
+                            Text = desc,
                             FontSize = 11.5,
                             Foreground = (System.Windows.Media.Brush)FindResource("TextSecondary"),
-                            TextWrapping = TextWrapping.Wrap
+                            TextWrapping = TextWrapping.Wrap,
+                            Margin = new Thickness(0, 3, 0, 0)
                         }
                     }
                 }
             };
-            cb.Checked += OnOptionChanged;
-            cb.Unchecked += OnOptionChanged;
+            cb.Checked += OnBoostOptionChanged;
+            cb.Unchecked += OnBoostOptionChanged;
             _presetBoxes[group.Id] = cb;
-            PresetsPanel.Children.Add(cb);
+            card.Child = cb;
+            PresetsPanel.Children.Add(card);
         }
     }
 
     private void ApplyLocalization()
     {
         _strings = new UiStrings(_config.Language);
+
+        NavDashboard.Content = _strings.NavDashboard;
+        NavPresets.Content = _strings.NavPresets;
+        NavGames.Content = _strings.NavGames;
+        NavBoost.Content = _strings.NavBoost;
+        NavActivity.Content = _strings.NavActivity;
+
         SubtitleText.Text = _strings.Subtitle;
         ActiveGameLabel.Text = _strings.ActiveGameLabel;
         FrozenCountLabel.Text = _strings.FrozenCountLabel;
         FreedRamLabel.Text = _strings.FreedRamLabel;
+        ActiveBoostsLabel.Text = _strings.ActiveBoostsLabel;
+
+        ChkDashAutoFreeze.Content = _strings.AutoFreezeToggle;
+        ChkDashAltTab.Content = _strings.AltTabToggle;
+        ChkDashSoft.Content = _strings.SoftThrottleToggle;
+        ChkDashPriority.Content = _strings.GamePriorityToggle;
+        ChkDashPowerPlan.Content = _strings.PowerPlanToggle;
 
         ChkAutoFreeze.Content = _strings.AutoFreezeToggle;
         ChkAltTab.Content = _strings.AltTabToggle;
         ChkTrimRam.Content = _strings.TrimRamToggle;
+        ChkGamePriority.Content = _strings.GamePriorityToggle;
+        ChkHighPriority.Content = _strings.HighPriorityToggle;
+        ChkSoftThrottle.Content = _strings.SoftThrottleToggle;
+        ChkPowerPlan.Content = _strings.PowerPlanToggle;
         ChkStartup.Content = _strings.StartupToggle;
         ChkMinTray.Content = _strings.MinimizeTrayToggle;
 
-        ResumeAllBtn.Content = _strings.BtnResumeAll;
-        TabPresets.Header = _strings.TabPresets;
-        TabGames.Header = _strings.TabGames;
-        TabActivity.Header = _strings.TabActivity;
-
         PresetsHeader.Text = _strings.PresetsHeader;
+        PresetsSub.Text = _strings.PresetsSub;
         CustomFreezeHeader.Text = _strings.CustomFreezeHeader;
+        CustomSoftHeader.Text = _strings.CustomSoftHeader;
         WhitelistHeader.Text = _strings.WhitelistHeader;
+
         GamesHeader.Text = _strings.GamesHeader;
         PickRunningBtn.Content = _strings.PickRunningBtn;
+        BoostHeader.Text = _strings.BoostHeader;
+        BoostSub.Text = _strings.BoostSub;
+
+        ActivityProcessesHeader.Text = _strings.ActivityProcessesHeader;
+        ActivityLogHeader.Text = _strings.ActivityLogHeader;
+        NoControlledText.Text = _strings.NoControlledProcesses;
+        ClearLogBtn.Content = _strings.ClearLogBtn;
+
+        ResumeAllBtn.Content = _strings.BtnResumeAll;
         SafetyBanner.Text = _strings.SafetyBanner;
 
-        foreach (var btn in new[] { AddCustomBtn, AddWhitelistBtn, AddGameBtn })
+        foreach (var btn in new[] { AddCustomBtn, AddSoftBtn, AddWhitelistBtn, AddGameBtn })
         {
             btn.Content = _strings.AddBtn;
         }
-        foreach (var btn in new[] { RemoveCustomBtn, RemoveWhitelistBtn, RemoveGameBtn })
+        foreach (var btn in new[] { RemoveCustomBtn, RemoveSoftBtn, RemoveWhitelistBtn, RemoveGameBtn })
         {
             btn.Content = _strings.RemoveBtn;
         }
 
         _suppressEvents = true;
+        PopulateGameCategories();
         BuildPresetCheckboxes();
+        RefreshProcessListBoxes();
         _suppressEvents = false;
+
         ApplySnapshot(_engine.Tick());
     }
 
     private void RefreshProcessListBoxes()
     {
         CustomFreezeList.ItemsSource = _config.CustomFreezeProcesses.ToList();
+        CustomSoftList.ItemsSource = _config.CustomSoftThrottleProcesses.ToList();
         WhitelistBox.ItemsSource = _config.WhitelistProcesses.ToList();
-        GamesList.ItemsSource = _config.GameProcesses.ToList();
+        RefreshFilteredGamesList();
+    }
+
+    private void RefreshFilteredGamesList()
+    {
+        var query = (GameSearchInput.Text ?? string.Empty).Trim();
+        var selectedCategory = GameCategoryCombo.SelectedItem as string;
+        var filterCategory = !string.IsNullOrEmpty(selectedCategory)
+            && !string.Equals(selectedCategory, _strings.AllCategories, StringComparison.Ordinal);
+
+        var catalogByProc = PresetCatalog.PopularGames.ToDictionary(g => g.ProcessName, StringComparer.OrdinalIgnoreCase);
+        var items = new List<GameListDisplayItem>(_config.GameProcesses.Count);
+
+        foreach (var proc in _config.GameProcesses)
+        {
+            var norm = PresetCatalog.NormalizeProcessName(proc);
+            if (norm.Length == 0) continue;
+
+            var def = catalogByProc.GetValueOrDefault(norm);
+            var displayName = def?.DisplayName ?? norm;
+            var category = def?.Category ?? "Custom";
+
+            if (filterCategory && !string.Equals(category, selectedCategory, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            if (query.Length > 0
+                && !norm.Contains(query, StringComparison.OrdinalIgnoreCase)
+                && !displayName.Contains(query, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            items.Add(new GameListDisplayItem(proc, $"{displayName}  —  {norm}.exe   [{category}]", category));
+        }
+
+        GamesList.ItemsSource = items;
+        GamesCountBadge.Text = string.Format(_strings.GamesCountFormat, _config.GameProcesses.Count);
     }
 
     private void SaveCurrentOptions()
@@ -189,6 +406,10 @@ public partial class MainWindow : Window
         _config.AutoFreezeEnabled = ChkAutoFreeze.IsChecked == true;
         _config.ResumeOnAltTab = ChkAltTab.IsChecked == true;
         _config.TrimMemoryOnFreeze = ChkTrimRam.IsChecked == true;
+        _config.BoostGamePriority = ChkGamePriority.IsChecked == true;
+        _config.UseHighPriorityClass = ChkHighPriority.IsChecked == true;
+        _config.EnableSoftThrottle = ChkSoftThrottle.IsChecked == true;
+        _config.SwitchHighPerfPowerPlan = ChkPowerPlan.IsChecked == true;
         _config.StartWithWindows = ChkStartup.IsChecked == true;
         _config.MinimizeToTrayOnClose = ChkMinTray.IsChecked == true;
         _config.EnabledPresetIds = _presetBoxes
@@ -219,23 +440,60 @@ public partial class MainWindow : Window
 
     private void RemoveSelectedFromList(System.Windows.Controls.ListBox box, List<string> targetList)
     {
-        if (box.SelectedItem is not string selected)
+        string? name = box.SelectedItem switch
+        {
+            GameListDisplayItem g => g.ProcessName,
+            string s => s,
+            _ => null
+        };
+
+        if (name is null)
         {
             return;
         }
 
-        targetList.Remove(selected);
+        targetList.RemoveAll(x => PresetCatalog.NormalizeProcessName(x) == PresetCatalog.NormalizeProcessName(name));
         RefreshProcessListBoxes();
         SaveCurrentOptions();
     }
 
-    private void OnOptionChanged(object sender, RoutedEventArgs e)
+    private void OnNavChanged(object sender, RoutedEventArgs e)
     {
-        if (_suppressEvents)
-        {
-            return;
-        }
+        if (PageDashboard is null) return;
+
+        PageDashboard.Visibility = NavDashboard.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        PagePresets.Visibility = NavPresets.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        PageGames.Visibility = NavGames.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        PageBoost.Visibility = NavBoost.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        PageActivity.Visibility = NavActivity.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void OnDashOptionChanged(object sender, RoutedEventArgs e)
+    {
+        if (_suppressEvents) return;
+        _suppressEvents = true;
+        ChkAutoFreeze.IsChecked = ChkDashAutoFreeze.IsChecked;
+        ChkAltTab.IsChecked = ChkDashAltTab.IsChecked;
+        ChkSoftThrottle.IsChecked = ChkDashSoft.IsChecked;
+        ChkGamePriority.IsChecked = ChkDashPriority.IsChecked;
+        ChkPowerPlan.IsChecked = ChkDashPowerPlan.IsChecked;
+        _suppressEvents = false;
         SaveCurrentOptions();
+    }
+
+    private void OnBoostOptionChanged(object sender, RoutedEventArgs e)
+    {
+        if (_suppressEvents) return;
+        _suppressEvents = true;
+        SyncDashboardQuickSwitches();
+        _suppressEvents = false;
+        SaveCurrentOptions();
+    }
+
+    private void OnGameFilterChanged(object sender, EventArgs e)
+    {
+        if (_suppressEvents) return;
+        RefreshFilteredGamesList();
     }
 
     private void OnToggleLanguage(object sender, RoutedEventArgs e)
@@ -246,61 +504,110 @@ public partial class MainWindow : Window
         _onConfigSaved(_config);
     }
 
-    private void OnManualFreezeClick(object sender, RoutedEventArgs e)
+    private void OnManualFreezeClick(object sender, RoutedEventArgs e) => ApplySnapshot(_engine.ToggleManualFreeze());
+    private void OnResumeAllClick(object sender, RoutedEventArgs e) => ApplySnapshot(_engine.ResumeAll("Restored all by user"));
+
+    private void OnResumeSingleProcessClick(object sender, RoutedEventArgs e)
     {
-        ApplySnapshot(_engine.ToggleManualFreeze());
+        if (sender is System.Windows.Controls.Button { Tag: int pid })
+        {
+            ApplySnapshot(_engine.ResumeSingleProcess(pid));
+        }
     }
 
-    private void OnResumeAllClick(object sender, RoutedEventArgs e)
+    private void OnClearLogClick(object sender, RoutedEventArgs e)
     {
-        ApplySnapshot(_engine.ResumeAll("Resumed by user button"));
+        _hideLogUntilNew = true;
+        EventLogListBox.ItemsSource = Array.Empty<string>();
     }
 
     private void OnAddCustomClick(object sender, RoutedEventArgs e) => AddProcessToList(CustomFreezeInput, _config.CustomFreezeProcesses);
     private void OnRemoveCustomClick(object sender, RoutedEventArgs e) => RemoveSelectedFromList(CustomFreezeList, _config.CustomFreezeProcesses);
+    private void OnAddSoftClick(object sender, RoutedEventArgs e) => AddProcessToList(CustomSoftInput, _config.CustomSoftThrottleProcesses);
+    private void OnRemoveSoftClick(object sender, RoutedEventArgs e) => RemoveSelectedFromList(CustomSoftList, _config.CustomSoftThrottleProcesses);
     private void OnAddWhitelistClick(object sender, RoutedEventArgs e) => AddProcessToList(WhitelistInput, _config.WhitelistProcesses);
     private void OnRemoveWhitelistClick(object sender, RoutedEventArgs e) => RemoveSelectedFromList(WhitelistBox, _config.WhitelistProcesses);
     private void OnAddGameClick(object sender, RoutedEventArgs e) => AddProcessToList(GameInput, _config.GameProcesses);
     private void OnRemoveGameClick(object sender, RoutedEventArgs e) => RemoveSelectedFromList(GamesList, _config.GameProcesses);
 
-    private void OnPickRunningGameClick(object sender, RoutedEventArgs e)
+    private void OnPickRunningAppClick(object sender, RoutedEventArgs e)
     {
-        var running = new WinProcessControl()
+        var allProcs = new WinProcessControl()
             .GetRunningProcesses()
             .Where(p => !ProtectedProcesses.IsProtected(p.Pid, p.Name, Environment.ProcessId))
             .GroupBy(p => p.Name)
             .Select(g => new { Name = g.Key, TotalMb = Math.Round(g.Sum(x => x.WorkingSetBytes) / (1024.0 * 1024.0), 1) })
             .OrderByDescending(x => x.TotalMb)
-            .Select(x => $"{x.Name} ({x.TotalMb:0.#} MB)")
+            .Select(x => $"{x.Name}  ({x.TotalMb:0.#} MB)")
             .ToList();
 
         var dialog = new Window
         {
             Title = _strings.PickRunningBtn,
-            Width = 380,
-            Height = 420,
+            Width = 440,
+            Height = 480,
             WindowStartupLocation = WindowStartupLocation.CenterOwner,
             Owner = this,
             Background = (System.Windows.Media.Brush)FindResource("BgPrimary")
         };
 
+        var grid = new Grid { Margin = new Thickness(14) };
+        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+
+        var search = new System.Windows.Controls.TextBox
+        {
+            Style = (Style)FindResource("DarkTextBox"),
+            Margin = new Thickness(0, 0, 0, 10)
+        };
         var list = new System.Windows.Controls.ListBox
         {
             Style = (Style)FindResource("DarkListBox"),
-            ItemsSource = running,
-            Margin = new Thickness(12)
+            ItemsSource = allProcs
         };
-        list.MouseDoubleClick += (_, _) =>
+        search.TextChanged += (_, _) =>
         {
-            if (list.SelectedItem is string item)
-            {
-                var procName = item.Split(' ')[0];
-                GameInput.Text = procName;
-                AddProcessToList(GameInput, _config.GameProcesses);
-                dialog.Close();
-            }
+            var q = search.Text.Trim();
+            list.ItemsSource = q.Length == 0
+                ? allProcs
+                : allProcs.Where(x => x.Contains(q, StringComparison.OrdinalIgnoreCase)).ToList();
         };
-        dialog.Content = list;
+
+        string? SelectedProc() => (list.SelectedItem as string)?.Split(' ')[0];
+
+        var btnPanel = new WrapPanel { Margin = new Thickness(0, 10, 0, 0), HorizontalAlignment = System.Windows.HorizontalAlignment.Right };
+        void AddPickerAction(string label, Action<string> action)
+        {
+            var b = new System.Windows.Controls.Button
+            {
+                Content = label,
+                Style = (Style)FindResource("SecondaryButton"),
+                Margin = new Thickness(6, 4, 0, 0)
+            };
+            b.Click += (_, _) =>
+            {
+                if (SelectedProc() is { } proc)
+                {
+                    action(proc);
+                    dialog.Close();
+                }
+            };
+            btnPanel.Children.Add(b);
+        }
+
+        AddPickerAction(_strings.PickerAddGame, proc => { GameInput.Text = proc; AddProcessToList(GameInput, _config.GameProcesses); });
+        AddPickerAction(_strings.PickerAddFreeze, proc => { CustomFreezeInput.Text = proc; AddProcessToList(CustomFreezeInput, _config.CustomFreezeProcesses); });
+        AddPickerAction(_strings.PickerAddSoft, proc => { CustomSoftInput.Text = proc; AddProcessToList(CustomSoftInput, _config.CustomSoftThrottleProcesses); });
+        AddPickerAction(_strings.PickerAddWhitelist, proc => { WhitelistInput.Text = proc; AddProcessToList(WhitelistInput, _config.WhitelistProcesses); });
+
+        Grid.SetRow(search, 0);
+        Grid.SetRow(list, 1);
+        Grid.SetRow(btnPanel, 2);
+        grid.Children.Add(search);
+        grid.Children.Add(list);
+        grid.Children.Add(btnPanel);
+        dialog.Content = grid;
         dialog.ShowDialog();
     }
 

@@ -5,15 +5,19 @@ namespace GameFreeze.Core.Services;
 
 public sealed record FreezePlan(
     IReadOnlyList<ProcessSnapshot> ToSuspend,
-    IReadOnlyList<FrozenEntry> ToResume);
+    IReadOnlyList<FrozenEntry> ToResume,
+    IReadOnlyList<ProcessSnapshot> ToSoftThrottle,
+    IReadOnlyList<ThrottledEntry> ToUnthrottle);
 
 public static class ProcessPlanner
 {
     public static FreezePlan BuildPlan(
-        bool shouldFreeze,
+        bool shouldBoostOrFreeze,
         IReadOnlyList<ProcessSnapshot> running,
         IReadOnlyDictionary<int, FrozenEntry> currentlyFrozen,
-        IReadOnlySet<string> targetNames,
+        IReadOnlyDictionary<int, ThrottledEntry> currentlyThrottled,
+        IReadOnlySet<string> freezeTargets,
+        IReadOnlySet<string> softThrottleTargets,
         IReadOnlySet<string> gameNames,
         IReadOnlySet<string> whitelistNames,
         int selfPid,
@@ -22,18 +26,20 @@ public static class ProcessPlanner
         var runningByPid = running.ToDictionary(p => p.Pid);
         var toResume = new List<FrozenEntry>();
         var toSuspend = new List<ProcessSnapshot>();
+        var toUnthrottle = new List<ThrottledEntry>();
+        var toSoftThrottle = new List<ProcessSnapshot>();
 
-        if (!shouldFreeze)
+        if (!shouldBoostOrFreeze)
         {
             toResume.AddRange(currentlyFrozen.Values);
-            return new FreezePlan(toSuspend, toResume);
+            toUnthrottle.AddRange(currentlyThrottled.Values);
+            return new FreezePlan(toSuspend, toResume, toSoftThrottle, toUnthrottle);
         }
 
         foreach (var entry in currentlyFrozen.Values)
         {
-            // Resume any already-frozen process if it was removed from targets, whitelisted, protected, or exited.
             if (!runningByPid.ContainsKey(entry.Pid)
-                || !targetNames.Contains(entry.Name)
+                || !freezeTargets.Contains(entry.Name)
                 || ProtectedProcesses.IsProtected(entry.Pid, entry.Name, selfPid, gameNames, whitelistNames)
                 || (foregroundPid.HasValue && foregroundPid.Value == entry.Pid))
             {
@@ -41,19 +47,22 @@ public static class ProcessPlanner
             }
         }
 
+        foreach (var entry in currentlyThrottled.Values)
+        {
+            // Never allow both frozen and soft-throttled simultaneously; hard freeze wins if selected.
+            if (!runningByPid.ContainsKey(entry.Pid)
+                || freezeTargets.Contains(entry.Name)
+                || !softThrottleTargets.Contains(entry.Name)
+                || ProtectedProcesses.IsProtected(entry.Pid, entry.Name, selfPid, gameNames, whitelistNames)
+                || (foregroundPid.HasValue && foregroundPid.Value == entry.Pid))
+            {
+                toUnthrottle.Add(entry);
+            }
+        }
+
         foreach (var proc in running)
         {
-            if (currentlyFrozen.ContainsKey(proc.Pid))
-            {
-                continue;
-            }
-
             if (foregroundPid.HasValue && proc.Pid == foregroundPid.Value)
-            {
-                continue;
-            }
-
-            if (!targetNames.Contains(proc.Name))
             {
                 continue;
             }
@@ -63,9 +72,21 @@ public static class ProcessPlanner
                 continue;
             }
 
-            toSuspend.Add(proc);
+            if (freezeTargets.Contains(proc.Name))
+            {
+                if (!currentlyFrozen.ContainsKey(proc.Pid))
+                {
+                    toSuspend.Add(proc);
+                }
+                continue;
+            }
+
+            if (softThrottleTargets.Contains(proc.Name) && !currentlyThrottled.ContainsKey(proc.Pid))
+            {
+                toSoftThrottle.Add(proc);
+            }
         }
 
-        return new FreezePlan(toSuspend, toResume);
+        return new FreezePlan(toSuspend, toResume, toSoftThrottle, toUnthrottle);
     }
 }

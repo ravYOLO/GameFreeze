@@ -17,29 +17,44 @@ public class FrozenStateJournalTests : IDisposable
     }
 
     [Fact]
-    public void RecoverOrphansResumesOnlyMatchingPidNameAndStartTime()
+    public void RecoverOrphansRestoresFrozenThrottledGamePriorityAndPowerPlan()
     {
         var journalPath = Path.Combine(_tempDir, "frozen-state.json");
         var journal = new FrozenStateJournal(journalPath);
-        journal.Save([
-            new FrozenEntry(101, "chrome", 111111, 200, 50),
-            new FrozenEntry(102, "chrome", 222222, 150, 25), // Recycled PID in live list!
-            new FrozenEntry(103, "msedge", 333333, 120, 10)  // Exited process
-        ]);
+        var prevScheme = Guid.NewGuid();
+
+        journal.Save(new JournalState(
+            Frozen:
+            [
+                new FrozenEntry(101, "chrome", 111111, 200, 50),
+                new FrozenEntry(102, "chrome", 222222, 150, 25) // Recycled PID!
+            ],
+            Throttled:
+            [
+                new ThrottledEntry(201, "discord", 333333, WinProcessControl.PriorityNormal, 180, 10)
+            ],
+            BoostedGame: new BoostedGameEntry(301, "cs2", 444444, WinProcessControl.PriorityNormal),
+            PreviousPowerSchemeGuid: prevScheme.ToString("D")));
 
         var fake = new FakeProcessControl
         {
             Running =
             [
                 new(101, "chrome", 150_000_000, 111111),
-                new(102, "notepad", 20_000_000, 999999)
+                new(102, "notepad", 20_000_000, 999999),
+                new(201, "discord", 180_000_000, 333333),
+                new(301, "cs2", 900_000_000, 444444)
             ]
         };
 
         var recovered = journal.RecoverOrphans(fake);
 
-        Assert.Equal(1, recovered);
+        Assert.Equal(3, recovered);
         Assert.Equal([101], fake.ResumedPids);
+        Assert.Contains((201, false), fake.EcoQoSCalls);
+        Assert.Contains((201, WinProcessControl.PriorityNormal), fake.PriorityCalls);
+        Assert.Contains((301, WinProcessControl.PriorityNormal), fake.PriorityCalls);
+        Assert.Contains(prevScheme, fake.SetPowerSchemeCalls);
         Assert.False(File.Exists(journalPath));
     }
 
@@ -51,6 +66,9 @@ public class FrozenStateJournalTests : IDisposable
         File.WriteAllText(journalPath, "{broken-json");
 
         var journal = new FrozenStateJournal(journalPath);
-        Assert.Empty(journal.Load());
+        var loaded = journal.Load();
+        Assert.Empty(loaded.Frozen);
+        Assert.Empty(loaded.Throttled);
+        Assert.Null(loaded.BoostedGame);
     }
 }

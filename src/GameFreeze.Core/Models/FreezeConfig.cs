@@ -2,14 +2,21 @@ namespace GameFreeze.Core.Models;
 
 public sealed class FreezeConfig
 {
+    public const int CurrentSchemaVersion = 2;
+
+    public int ConfigSchemaVersion { get; set; } = 0;
     public bool AutoFreezeEnabled { get; set; } = true;
     public bool ResumeOnAltTab { get; set; } = true;
     public bool TrimMemoryOnFreeze { get; set; } = true;
+    public bool BoostGamePriority { get; set; } = true;
+    public bool UseHighPriorityClass { get; set; } = false;
+    public bool EnableSoftThrottle { get; set; } = true;
+    public bool SwitchHighPerfPowerPlan { get; set; } = true;
     public bool StartMinimizedToTray { get; set; } = false;
     public bool MinimizeToTrayOnClose { get; set; } = true;
     public bool StartWithWindows { get; set; } = false;
     public string Language { get; set; } = "auto";
-    public int PollIntervalMs { get; set; } = 1500;
+    public int PollIntervalMs { get; set; } = 1200;
 
     public List<string> EnabledPresetIds { get; set; } =
         PresetCatalog.BackgroundPresets
@@ -19,16 +26,17 @@ public sealed class FreezeConfig
 
     public List<string> GameProcesses { get; set; } = [.. PresetCatalog.DefaultGameProcesses];
     public List<string> CustomFreezeProcesses { get; set; } = [];
+    public List<string> CustomSoftThrottleProcesses { get; set; } = [];
     public List<string> WhitelistProcesses { get; set; } = [];
 
-    public static FreezeConfig CreateDefault() => new();
+    public static FreezeConfig CreateDefault() => new() { ConfigSchemaVersion = CurrentSchemaVersion };
 
     public HashSet<string> GetEffectiveTargetNames()
     {
         var targets = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var enabled = new HashSet<string>(EnabledPresetIds, StringComparer.OrdinalIgnoreCase);
 
-        foreach (var group in PresetCatalog.BackgroundPresets)
+        foreach (var group in PresetCatalog.BackgroundPresets.Where(g => !g.IsSoftThrottleGroup))
         {
             if (!enabled.Contains(group.Id))
             {
@@ -42,6 +50,36 @@ public sealed class FreezeConfig
         }
 
         foreach (var custom in CustomFreezeProcesses)
+        {
+            AddNormalized(targets, custom);
+        }
+
+        return targets;
+    }
+
+    public HashSet<string> GetEffectiveSoftThrottleNames()
+    {
+        var targets = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (!EnableSoftThrottle)
+        {
+            return targets;
+        }
+
+        var enabled = new HashSet<string>(EnabledPresetIds, StringComparer.OrdinalIgnoreCase);
+        foreach (var group in PresetCatalog.BackgroundPresets.Where(g => g.IsSoftThrottleGroup))
+        {
+            if (!enabled.Contains(group.Id))
+            {
+                continue;
+            }
+
+            foreach (var proc in group.Processes)
+            {
+                AddNormalized(targets, proc);
+            }
+        }
+
+        foreach (var custom in CustomSoftThrottleProcesses)
         {
             AddNormalized(targets, custom);
         }

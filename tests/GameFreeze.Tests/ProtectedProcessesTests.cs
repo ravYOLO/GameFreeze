@@ -17,9 +17,25 @@ public class ProtectedProcessesTests
     [InlineData(106, "EasyAntiCheat_EOS.exe")]
     [InlineData(107, "vgk")]
     [InlineData(108, @"C:\Program Files\GameFreeze\GameFreeze.exe")]
+    [InlineData(109, "steam")]
     public void SacredAndSystemProcessesAreAlwaysProtected(int pid, string name)
     {
         Assert.True(ProtectedProcesses.IsProtected(pid, name, selfPid: 9999));
+    }
+
+    [Fact]
+    public void CatalogIncludesAtLeast200UniquePopularGamesAndNoneCollideWithSacredProcesses()
+    {
+        var games = PresetCatalog.PopularGames;
+        Assert.True(games.Count >= 200, $"Expected >= 200 games, got {games.Count}");
+        Assert.Equal(games.Count, games.Select(g => g.ProcessName).Distinct(StringComparer.OrdinalIgnoreCase).Count());
+
+        foreach (var game in games)
+        {
+            Assert.False(
+                ProtectedProcesses.IsProtected(5000, game.ProcessName, selfPid: 9999),
+                $"Game '{game.ProcessName}' collides with ProtectedProcesses");
+        }
     }
 
     [Fact]
