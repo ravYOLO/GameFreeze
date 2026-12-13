@@ -2,7 +2,7 @@ namespace GameFreeze.Core.Models;
 
 public sealed class FreezeConfig
 {
-    public const int CurrentSchemaVersion = 3;
+    public const int CurrentSchemaVersion = 4;
 
     public int ConfigSchemaVersion { get; set; } = 0;
     public bool AutoFreezeEnabled { get; set; } = true;
@@ -14,6 +14,7 @@ public sealed class FreezeConfig
     public bool EnableIoAndPageThrottle { get; set; } = true;
     public bool EnableTimerResolutionBoost { get; set; } = true;
     public bool SwitchHighPerfPowerPlan { get; set; } = true;
+    public bool AutoSecurityMonitorEnabled { get; set; } = true;
     public bool StartMinimizedToTray { get; set; } = false;
     public bool MinimizeToTrayOnClose { get; set; } = true;
     public bool StartWithWindows { get; set; } = false;
@@ -31,6 +32,7 @@ public sealed class FreezeConfig
     public List<string> CustomSoftThrottleProcesses { get; set; } = [];
     public List<string> WhitelistProcesses { get; set; } = [];
     public List<string> HiddenFromRadarProcesses { get; set; } = [];
+    public List<string> TrustedSecurityPaths { get; set; } = [];
 
     public static FreezeConfig CreateDefault() => new() { ConfigSchemaVersion = CurrentSchemaVersion };
 

@@ -1,73 +1,132 @@
 <Window x:Class="GameFreeze.App.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="GameFreeze"
-        Width="1040"
-        Height="720"
-        MinWidth="900"
-        MinHeight="620"
+        Title="GameFreeze v1.2.1"
+        Width="1120"
+        Height="760"
+        MinWidth="960"
+        MinHeight="640"
         Background="{StaticResource BgPrimary}"
         WindowStartupLocation="CenterScreen"
         Closing="OnWindowClosing">
 
     <Grid>
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="225" />
+            <ColumnDefinition Width="244" />
             <ColumnDefinition Width="*" />
         </Grid.ColumnDefinitions>
 
         <!-- Sidebar Navigation -->
         <Border Grid.Column="0" Background="{StaticResource BgSidebar}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="0,0,1,0" Padding="14,16">
             <DockPanel LastChildFill="True">
-                <StackPanel DockPanel.Dock="Top" Margin="4,0,4,16">
+                <!-- Brand Header -->
+                <StackPanel DockPanel.Dock="Top" Margin="4,0,4,14">
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <Border Width="28" Height="28" CornerRadius="7" Background="#0EA5E9" Margin="0,0,10,0">
-                            <Path Data="M14,5 L14,23 M6.2,9.5 L21.8,18.5 M6.2,18.5 L21.8,9.5"
-                                  Stroke="White" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                        <Border Width="32" Height="32" CornerRadius="8" Margin="0,0,10,0">
+                            <Border.Background>
+                                <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                    <GradientStop Color="#0EA5E9" Offset="0" />
+                                    <GradientStop Color="#0284C7" Offset="1" />
+                                </LinearGradientBrush>
+                            </Border.Background>
+                            <Path Data="M16,5 L16,27 M6.5,10.5 L25.5,21.5 M6.5,21.5 L25.5,10.5"
+                                  Stroke="White" StrokeThickness="2.2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
                         </Border>
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="GameFreeze" FontSize="17" FontWeight="Bold" Foreground="{StaticResource TextPrimary}" />
-                            <TextBlock Text=" v1.2" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource AccentCyan}" VerticalAlignment="Bottom" Margin="4,0,0,1" />
+                        <StackPanel VerticalAlignment="Center">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="GameFreeze" FontSize="17" FontWeight="Bold" Foreground="{StaticResource TextPrimary}" />
+                                <TextBlock Text=" v1.2.1" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource AccentCyan}" VerticalAlignment="Bottom" Margin="4,0,0,2" />
+                            </StackPanel>
+                            <TextBlock x:Name="ShieldMiniStatus" Text="Shield: clean" FontSize="11" Foreground="{StaticResource AccentGreen}" />
                         </StackPanel>
                     </StackPanel>
 
-                    <Border x:Name="ModeBadge" Background="#162235" BorderBrush="{StaticResource AccentCyan}" BorderThickness="1" CornerRadius="10" Padding="10,5" Margin="0,12,0,0">
+                    <Border x:Name="ModeBadge" Background="#142136" BorderBrush="{StaticResource AccentCyan}" BorderThickness="1" CornerRadius="9" Padding="10,6" Margin="0,12,0,0">
                         <TextBlock x:Name="ModeBadgeText" Text="Idle" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource AccentCyan}" TextTrimming="CharacterEllipsis" />
                     </Border>
                 </StackPanel>
 
                 <!-- Bottom Sidebar Actions -->
-                <StackPanel DockPanel.Dock="Bottom" Margin="2,12,2,0">
-                    <Button x:Name="ResumeAllBtn" Style="{StaticResource SecondaryButton}" Margin="0,0,0,8" Click="OnResumeAllClick" />
+                <StackPanel DockPanel.Dock="Bottom" Margin="2,10,2,0">
+                    <Button x:Name="ResumeAllBtn" Style="{StaticResource SecondaryButton}" Margin="0,0,0,7" Click="OnResumeAllClick" />
                     <Button x:Name="LangBtn" Content="RU / EN" Style="{StaticResource SecondaryButton}" Click="OnToggleLanguage" />
                 </StackPanel>
 
-                <!-- Nav Items -->
-                <StackPanel Margin="0,4,0,0">
-                    <RadioButton x:Name="NavDashboard" Style="{StaticResource NavButton}" GroupName="MainNav" IsChecked="True" Checked="OnNavChanged" />
-                    <RadioButton x:Name="NavRadar" Style="{StaticResource NavButton}" GroupName="MainNav" Checked="OnNavChanged" />
-                    <RadioButton x:Name="NavPresets" Style="{StaticResource NavButton}" GroupName="MainNav" Checked="OnNavChanged" />
-                    <RadioButton x:Name="NavGames" Style="{StaticResource NavButton}" GroupName="MainNav" Checked="OnNavChanged" />
-                    <RadioButton x:Name="NavBoost" Style="{StaticResource NavButton}" GroupName="MainNav" Checked="OnNavChanged" />
-                    <RadioButton x:Name="NavActivity" Style="{StaticResource NavButton}" GroupName="MainNav" Checked="OnNavChanged" />
-                </StackPanel>
+                <!-- Scrollable Grouped Nav Items -->
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel Margin="0,2,0,0">
+                        <TextBlock x:Name="NavSectionMainText" FontSize="10.5" FontWeight="Bold" Foreground="#586780" Margin="8,4,0,4" />
+                        <RadioButton x:Name="NavDashboard" Style="{StaticResource NavButton}" Tag="{StaticResource IconDashboard}" GroupName="MainNav" IsChecked="True" Checked="OnNavChanged" />
+                        <RadioButton x:Name="NavRadar" Style="{StaticResource NavButton}" Tag="{StaticResource IconRadar}" GroupName="MainNav" Checked="OnNavChanged" />
+
+                        <TextBlock x:Name="NavSectionSystemText" FontSize="10.5" FontWeight="Bold" Foreground="#586780" Margin="8,12,0,4" />
+                        <RadioButton x:Name="NavAppSizes" Style="{StaticResource NavButton}" Tag="{StaticResource IconDisk}" GroupName="MainNav" Checked="OnNavChanged" />
+                        <RadioButton x:Name="NavSecurity" Style="{StaticResource NavButton}" Tag="{StaticResource IconShield}" GroupName="MainNav" Checked="OnNavChanged">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock x:Name="NavSecurityText" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                <Border x:Name="NavSecurityBadge" Grid.Column="1" Background="#DC2626" CornerRadius="8" Padding="6,1" Margin="6,0,0,0" Visibility="Collapsed" VerticalAlignment="Center">
+                                    <TextBlock x:Name="NavSecurityBadgeCount" FontSize="10.5" FontWeight="Bold" Foreground="White" />
+                                </Border>
+                            </Grid>
+                        </RadioButton>
+
+                        <TextBlock x:Name="NavSectionConfigText" FontSize="10.5" FontWeight="Bold" Foreground="#586780" Margin="8,12,0,4" />
+                        <RadioButton x:Name="NavPresets" Style="{StaticResource NavButton}" Tag="{StaticResource IconPresets}" GroupName="MainNav" Checked="OnNavChanged" />
+                        <RadioButton x:Name="NavGames" Style="{StaticResource NavButton}" Tag="{StaticResource IconGames}" GroupName="MainNav" Checked="OnNavChanged" />
+                        <RadioButton x:Name="NavBoost" Style="{StaticResource NavButton}" Tag="{StaticResource IconBoost}" GroupName="MainNav" Checked="OnNavChanged" />
+                        <RadioButton x:Name="NavActivity" Style="{StaticResource NavButton}" Tag="{StaticResource IconLog}" GroupName="MainNav" Checked="OnNavChanged">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock x:Name="NavActivityText" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                <Border x:Name="NavActivityBadge" Grid.Column="1" Background="#0284C7" CornerRadius="8" Padding="6,1" Margin="6,0,0,0" Visibility="Collapsed" VerticalAlignment="Center">
+                                    <TextBlock x:Name="NavActivityBadgeCount" FontSize="10.5" FontWeight="Bold" Foreground="White" />
+                                </Border>
+                            </Grid>
+                        </RadioButton>
+                    </StackPanel>
+                </ScrollViewer>
             </DockPanel>
         </Border>
 
         <!-- Main Content Area -->
-        <Grid Grid.Column="1" Margin="22,18,22,14">
+        <Grid Grid.Column="1" Margin="22,16,22,12">
             <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
 
+            <!-- Global Auto-Detected Threat Alert Banner -->
+            <Border x:Name="GlobalAlertBanner" Grid.Row="0" Visibility="Collapsed" Background="#2C1217" BorderBrush="#DC2626" BorderThickness="1" CornerRadius="10" Padding="12,9" Margin="0,0,0,12">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Border Background="#DC2626" CornerRadius="5" Padding="6,2" Margin="0,0,10,0">
+                            <TextBlock Text="!" FontWeight="Bold" FontSize="12" Foreground="White" />
+                        </Border>
+                        <TextBlock x:Name="GlobalAlertText" FontSize="12.5" FontWeight="SemiBold" Foreground="#FECACA" TextWrapping="Wrap" VerticalAlignment="Center" />
+                    </StackPanel>
+                    <Button x:Name="GlobalAlertOpenBtn" Grid.Column="1" Style="{StaticResource DangerButton}" Padding="12,5" FontSize="12" Margin="10,0,0,0" Click="OnOpenSecurityTabClick" />
+                </Grid>
+            </Border>
+
             <!-- PAGE 1: DASHBOARD -->
-            <ScrollViewer x:Name="PageDashboard" VerticalScrollBarVisibility="Auto">
+            <ScrollViewer x:Name="PageDashboard" Grid.Row="1" VerticalScrollBarVisibility="Auto">
                 <StackPanel>
                     <TextBlock Text="GameFreeze" FontSize="22" FontWeight="Bold" Foreground="{StaticResource TextPrimary}" />
                     <TextBlock x:Name="SubtitleText" FontSize="12.5" Foreground="{StaticResource TextSecondary}" Margin="0,3,0,12" TextWrapping="Wrap" />
 
-                    <!-- Hero Status + Quick Boost Action Bar -->
+                    <!-- Hero Status + Quick Actions -->
                     <Border Background="{StaticResource BgCard}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1" CornerRadius="12" Padding="16" Margin="0,0,0,12">
                         <Grid>
                             <Grid.ColumnDefinitions>
@@ -77,7 +136,7 @@
 
                             <StackPanel VerticalAlignment="Center">
                                 <TextBlock x:Name="ActiveGameLabel" FontSize="12" Foreground="{StaticResource TextSecondary}" />
-                                <TextBlock x:Name="ActiveGameValue" FontSize="19" FontWeight="Bold" Foreground="{StaticResource TextPrimary}" Margin="0,3,0,3" TextTrimming="CharacterEllipsis" />
+                                <TextBlock x:Name="ActiveGameValue" FontSize="19" FontWeight="Bold" Foreground="{StaticResource TextPrimary}" Margin="0,3,0,4" TextTrimming="CharacterEllipsis" />
                                 <StackPanel Orientation="Horizontal">
                                     <TextBlock x:Name="ActiveGameSub" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource AccentGreen}" Margin="0,0,12,0" />
                                     <TextBlock x:Name="BoostChipsText" FontSize="11.5" Foreground="{StaticResource AccentCyan}" />
@@ -85,16 +144,16 @@
                             </StackPanel>
 
                             <StackPanel Grid.Column="1" Orientation="Vertical" HorizontalAlignment="Right">
-                                <Button x:Name="ManualFreezeBtn" Style="{StaticResource PrimaryButton}" Padding="16,9" Margin="0,0,0,7" Click="OnManualFreezeClick" />
+                                <Button x:Name="ManualFreezeBtn" Style="{StaticResource PrimaryButton}" Padding="16,8" Margin="0,0,0,7" Click="OnManualFreezeClick" />
                                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                                    <Button x:Name="CleanRamBtn" Style="{StaticResource SecondaryButton}" Margin="0,0,7,0" Click="OnCleanRamNowClick" />
-                                    <Button x:Name="CloseBloatBtn" Style="{StaticResource SecondaryButton}" Click="OnCloseBloatNowClick" />
+                                    <Button x:Name="CleanRamBtn" Style="{StaticResource SecondaryButton}" Padding="12,6" Margin="0,0,7,0" Click="OnCleanRamNowClick" />
+                                    <Button x:Name="CloseBloatBtn" Style="{StaticResource SecondaryButton}" Padding="12,6" Click="OnCloseBloatNowClick" />
                                 </StackPanel>
                             </StackPanel>
                         </Grid>
                     </Border>
 
-                    <!-- 4 Metric Tiles -->
+                    <!-- 3 Metric Cards -->
                     <Grid Margin="0,0,0,12">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
@@ -104,25 +163,27 @@
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
 
-                        <Border Grid.Column="0" Background="{StaticResource BgCard}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1" CornerRadius="10" Padding="14">
+                        <Border Grid.Column="0" Background="{StaticResource BgCard}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1" CornerRadius="11" Padding="14">
                             <StackPanel>
                                 <TextBlock x:Name="FrozenCountLabel" FontSize="12" Foreground="{StaticResource TextSecondary}" />
-                                <TextBlock x:Name="FrozenCountValue" Text="0 / 0" FontSize="22" FontWeight="Bold" Foreground="{StaticResource AccentCyan}" Margin="0,3,0,0" />
+                                <TextBlock x:Name="FrozenCountValue" Text="0 / 0" FontSize="22" FontWeight="Bold" Foreground="{StaticResource AccentCyan}" Margin="0,3,0,2" />
+                                <TextBlock x:Name="DashShieldStatusSub" FontSize="11.5" Foreground="{StaticResource AccentGreen}" />
                             </StackPanel>
                         </Border>
 
-                        <Border Grid.Column="2" Background="{StaticResource BgCard}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1" CornerRadius="10" Padding="14">
+                        <Border Grid.Column="2" Background="{StaticResource BgCard}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1" CornerRadius="11" Padding="14">
                             <StackPanel>
                                 <TextBlock x:Name="FreedRamLabel" FontSize="12" Foreground="{StaticResource TextSecondary}" />
-                                <TextBlock x:Name="FreedRamValue" Text="+0 MB" FontSize="22" FontWeight="Bold" Foreground="{StaticResource AccentGreen}" Margin="0,3,0,2" />
-                                <TextBlock x:Name="LiveSavedText" FontSize="11.5" Foreground="{StaticResource TextSecondary}" />
+                                <TextBlock x:Name="FreedRamValue" Text="0 MB" FontSize="22" FontWeight="Bold" Foreground="{StaticResource AccentGreen}" Margin="0,3,0,2" />
+                                <TextBlock x:Name="LiveSavedText" FontSize="11.5" Foreground="{StaticResource TextSecondary}" TextTrimming="CharacterEllipsis" />
                             </StackPanel>
                         </Border>
 
-                        <Border Grid.Column="4" Background="{StaticResource BgCard}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1" CornerRadius="10" Padding="14">
+                        <Border Grid.Column="4" Background="{StaticResource BgCard}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1" CornerRadius="11" Padding="14">
                             <StackPanel>
                                 <TextBlock x:Name="SystemRamLabel" FontSize="12" Foreground="{StaticResource TextSecondary}" />
-                                <TextBlock x:Name="SystemRamValue" Text="0 GB" FontSize="22" FontWeight="Bold" Foreground="{StaticResource AccentAmber}" Margin="0,3,0,2" />
+                                <TextBlock x:Name="SystemRamValue" Text="0 GB" FontSize="22" FontWeight="Bold" Foreground="{StaticResource AccentAmber}" Margin="0,3,0,5" />
+                                <ProgressBar x:Name="SysRamProgress" Style="{StaticResource MetricBar}" Minimum="0" Maximum="100" Value="40" Margin="0,0,0,4" />
                                 <TextBlock x:Name="SystemStatsSubText" FontSize="11.5" Foreground="{StaticResource TextSecondary}" />
                             </StackPanel>
                         </Border>
@@ -131,10 +192,10 @@
                     <!-- Quick Switches -->
                     <Border Background="{StaticResource BgCard}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1" CornerRadius="12" Padding="15" Margin="0,0,0,12">
                         <StackPanel>
-                            <CheckBox x:Name="ChkDashAutoFreeze" Style="{StaticResource ToggleSwitch}" Margin="0,0,0,10" Checked="OnDashOptionChanged" Unchecked="OnDashOptionChanged" />
-                            <CheckBox x:Name="ChkDashAltTab" Style="{StaticResource ToggleSwitch}" Margin="0,0,0,10" Checked="OnDashOptionChanged" Unchecked="OnDashOptionChanged" />
-                            <CheckBox x:Name="ChkDashSoft" Style="{StaticResource ToggleSwitch}" Margin="0,0,0,10" Checked="OnDashOptionChanged" Unchecked="OnDashOptionChanged" />
-                            <CheckBox x:Name="ChkDashPriority" Style="{StaticResource ToggleSwitch}" Margin="0,0,0,10" Checked="OnDashOptionChanged" Unchecked="OnDashOptionChanged" />
+                            <CheckBox x:Name="ChkDashAutoFreeze" Style="{StaticResource ToggleSwitch}" Margin="0,0,0,9" Checked="OnDashOptionChanged" Unchecked="OnDashOptionChanged" />
+                            <CheckBox x:Name="ChkDashAltTab" Style="{StaticResource ToggleSwitch}" Margin="0,0,0,9" Checked="OnDashOptionChanged" Unchecked="OnDashOptionChanged" />
+                            <CheckBox x:Name="ChkDashSoft" Style="{StaticResource ToggleSwitch}" Margin="0,0,0,9" Checked="OnDashOptionChanged" Unchecked="OnDashOptionChanged" />
+                            <CheckBox x:Name="ChkDashPriority" Style="{StaticResource ToggleSwitch}" Margin="0,0,0,9" Checked="OnDashOptionChanged" Unchecked="OnDashOptionChanged" />
                             <CheckBox x:Name="ChkDashPowerPlan" Style="{StaticResource ToggleSwitch}" Checked="OnDashOptionChanged" Unchecked="OnDashOptionChanged" />
                         </StackPanel>
                     </Border>
@@ -152,14 +213,15 @@
                                                     <ColumnDefinition Width="*" />
                                                     <ColumnDefinition Width="Auto" />
                                                 </Grid.ColumnDefinitions>
-                                                <StackPanel VerticalAlignment="Center">
+                                                <StackPanel VerticalAlignment="Center" Margin="0,0,10,0">
                                                     <StackPanel Orientation="Horizontal">
                                                         <TextBlock Text="{Binding TitleText}" FontWeight="SemiBold" FontSize="13" Foreground="{StaticResource TextPrimary}" />
                                                         <Border Background="{Binding TagBg}" CornerRadius="5" Padding="6,1" Margin="8,0,0,0" Visibility="{Binding TagVisibility}">
                                                             <TextBlock Text="{Binding TagText}" FontSize="10" FontWeight="Bold" Foreground="White" />
                                                         </Border>
                                                     </StackPanel>
-                                                    <TextBlock Text="{Binding SubtitleText}" FontSize="11.5" Foreground="{StaticResource TextSecondary}" Margin="0,2,0,0" />
+                                                    <ProgressBar Style="{StaticResource MetricBar}" Height="4" Minimum="0" Maximum="100" Value="{Binding RamBarPercent}" Foreground="{Binding RamBarBrush}" Margin="0,4,0,3" />
+                                                    <TextBlock Text="{Binding SubtitleText}" FontSize="11.5" Foreground="{StaticResource TextSecondary}" />
                                                 </StackPanel>
                                                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                                                     <Button Content="{Binding TrimLabel}" Tag="{Binding ProcessName}" IsEnabled="{Binding CanModify}" Style="{StaticResource SecondaryButton}" Padding="9,4" FontSize="11.5" Margin="4,0,0,0" Click="OnRadarTrimClick" />
@@ -177,7 +239,7 @@
             </ScrollViewer>
 
             <!-- PAGE 2: RESOURCE HOGS & BLOAT RADAR -->
-            <Grid x:Name="PageRadar" Visibility="Collapsed">
+            <Grid x:Name="PageRadar" Grid.Row="1" Visibility="Collapsed">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
@@ -199,20 +261,21 @@
                     <ItemsControl x:Name="FullRadarList">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                                <Border Background="{Binding CardBg}" BorderBrush="{Binding CardBorder}" BorderThickness="1" CornerRadius="8" Padding="12,8" Margin="0,3">
+                                <Border Background="{Binding CardBg}" BorderBrush="{Binding CardBorder}" BorderThickness="1" CornerRadius="9" Padding="12,8" Margin="0,3">
                                     <Grid>
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" />
                                             <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
-                                        <StackPanel VerticalAlignment="Center">
+                                        <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
                                             <StackPanel Orientation="Horizontal">
                                                 <TextBlock Text="{Binding TitleText}" FontWeight="SemiBold" FontSize="13.5" Foreground="{StaticResource TextPrimary}" />
                                                 <Border Background="{Binding TagBg}" CornerRadius="5" Padding="7,1" Margin="8,0,0,0" Visibility="{Binding TagVisibility}">
                                                     <TextBlock Text="{Binding TagText}" FontSize="10.5" FontWeight="Bold" Foreground="White" />
                                                 </Border>
                                             </StackPanel>
-                                            <TextBlock Text="{Binding SubtitleText}" FontSize="12" Foreground="{StaticResource TextSecondary}" Margin="0,2,0,0" />
+                                            <ProgressBar Style="{StaticResource MetricBar}" Height="4" Minimum="0" Maximum="100" Value="{Binding RamBarPercent}" Foreground="{Binding RamBarBrush}" Margin="0,5,0,3" />
+                                            <TextBlock Text="{Binding SubtitleText}" FontSize="12" Foreground="{StaticResource TextSecondary}" />
                                         </StackPanel>
                                         <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                                             <Button Content="{Binding TrimLabel}" Tag="{Binding ProcessName}" IsEnabled="{Binding CanModify}" Style="{StaticResource SecondaryButton}" Padding="10,5" FontSize="11.5" Margin="5,0,0,0" Click="OnRadarTrimClick" />
@@ -228,8 +291,209 @@
                 </ScrollViewer>
             </Grid>
 
-            <!-- PAGE 3: BACKGROUND APPS & PRESETS -->
-            <Grid x:Name="PagePresets" Visibility="Collapsed">
+            <!-- PAGE 3: APP DISK SIZES -->
+            <Grid x:Name="PageAppSizes" Grid.Row="1" Visibility="Collapsed">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+
+                <DockPanel Grid.Row="0" Margin="0,0,0,10">
+                    <StackPanel>
+                        <TextBlock x:Name="AppSizesHeader" FontSize="18" FontWeight="Bold" Foreground="{StaticResource TextPrimary}" />
+                        <TextBlock x:Name="AppSizesSub" FontSize="12" Foreground="{StaticResource TextSecondary}" Margin="0,3,0,0" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                        <Button x:Name="AppSizesSettingsBtn" Style="{StaticResource SecondaryButton}" Margin="0,0,8,0" Click="OnOpenWindowsAppsClick" />
+                        <Button x:Name="AppSizesRefreshBtn" Style="{StaticResource PrimaryButton}" Padding="14,7" FontSize="12.5" Click="OnRefreshAppSizesClick" />
+                    </StackPanel>
+                </DockPanel>
+
+                <Grid Grid.Row="1" Margin="0,0,0,10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="10" />
+                        <ColumnDefinition Width="240" />
+                    </Grid.ColumnDefinitions>
+                    <TextBox x:Name="AppSizesSearchInput" Grid.Column="0" Style="{StaticResource DarkTextBox}" TextChanged="OnAppSizesFilterChanged" />
+                    <ComboBox x:Name="AppSizesSortCombo" Grid.Column="2" Style="{StaticResource DarkComboBox}" SelectionChanged="OnAppSizesFilterChanged" />
+                </Grid>
+
+                <Border Grid.Row="2" Background="{StaticResource BgCard}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1" CornerRadius="9" Padding="12,8" Margin="0,0,0,10">
+                    <StackPanel>
+                        <TextBlock x:Name="AppSizesSummaryText" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource AccentCyan}" />
+                        <StackPanel x:Name="AppSizesLoadingPanel" Visibility="Collapsed" Margin="0,6,0,0">
+                            <ProgressBar Style="{StaticResource MetricBar}" IsIndeterminate="True" Height="4" />
+                            <TextBlock x:Name="AppSizesLoadingText" FontSize="11.5" Foreground="{StaticResource TextSecondary}" Margin="0,4,0,0" />
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+
+                <ListBox x:Name="AppSizesList" Grid.Row="3" Style="{StaticResource DarkListBox}" BorderThickness="0" Background="Transparent" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <Border Background="#131926" BorderBrush="#232D42" BorderThickness="1" CornerRadius="9" Padding="12,9" Margin="0,2">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+
+                                    <StackPanel Margin="0,0,14,0">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="{Binding Name}" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" />
+                                            <Border Background="#065F46" CornerRadius="5" Padding="6,1" Margin="8,0,0,0" Visibility="{Binding RunningVisibility}">
+                                                <TextBlock Text="{Binding RunningBadgeText}" FontSize="10" FontWeight="Bold" Foreground="#6EE7B7" />
+                                            </Border>
+                                        </StackPanel>
+                                        <TextBlock Text="{Binding MetaText}" FontSize="11.5" Foreground="{StaticResource TextSecondary}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" />
+                                        <ProgressBar Style="{StaticResource MetricBar}" Height="4" Minimum="0" Maximum="100" Value="{Binding SizeBarPercent}" Foreground="{Binding SizeBarBrush}" Margin="0,6,0,2" />
+                                        <TextBlock Text="{Binding PathText}" FontSize="11" Foreground="#667790" TextTrimming="CharacterEllipsis" />
+                                    </StackPanel>
+
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding SizeDisplayText}" FontSize="15" FontWeight="Bold" Foreground="{StaticResource AccentAmber}" VerticalAlignment="Center" Margin="0,0,12,0" />
+                                        <Button Content="{Binding FolderBtnLabel}" Tag="{Binding OpenTargetPath}" IsEnabled="{Binding HasFolder}" Style="{StaticResource SecondaryButton}" Padding="10,5" FontSize="11.5" Margin="0,0,6,0" Click="OnOpenAppFolderClick" />
+                                        <Button Content="{Binding CloseBtnLabel}" Tag="{Binding RunningProcessName}" Visibility="{Binding RunningVisibility}" Style="{StaticResource SecondaryButton}" Padding="10,5" FontSize="11.5" Click="OnCloseInstalledAppProcClick" />
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </Grid>
+
+            <!-- PAGE 4: BASIC ANTIVIRUS & THREAT SHIELD -->
+            <ScrollViewer x:Name="PageSecurity" Grid.Row="1" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+                <StackPanel>
+                    <DockPanel Margin="0,0,0,10">
+                        <StackPanel>
+                            <TextBlock x:Name="SecurityHeader" FontSize="18" FontWeight="Bold" Foreground="{StaticResource TextPrimary}" />
+                            <TextBlock x:Name="SecuritySub" FontSize="12" Foreground="{StaticResource TextSecondary}" Margin="0,3,0,0" TextWrapping="Wrap" />
+                        </StackPanel>
+                        <Button x:Name="SecurityScanNowBtn" DockPanel.Dock="Right" HorizontalAlignment="Right" VerticalAlignment="Center" Style="{StaticResource PrimaryButton}" Padding="15,8" FontSize="12.5" Click="OnRunSecurityScanClick" />
+                    </DockPanel>
+
+                    <!-- Status Banner + Disclaimer -->
+                    <Border x:Name="SecurityStatusCard" Background="#10251E" BorderBrush="#10B981" BorderThickness="1" CornerRadius="11" Padding="14" Margin="0,0,0,10">
+                        <StackPanel>
+                            <TextBlock x:Name="SecurityStatusText" FontSize="14.5" FontWeight="Bold" Foreground="#6EE7B7" />
+                            <TextBlock x:Name="SecurityDisclaimerText" FontSize="12" Foreground="{StaticResource TextSecondary}" TextWrapping="Wrap" Margin="0,5,0,10" />
+                            <CheckBox x:Name="ChkAutoSecurity" Style="{StaticResource ToggleSwitch}" Checked="OnSecurityOptionChanged" Unchecked="OnSecurityOptionChanged" />
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Clean State Banner -->
+                    <Border x:Name="SecurityCleanCard" Background="{StaticResource BgCard}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1" CornerRadius="10" Padding="16" Margin="0,0,0,12">
+                        <TextBlock x:Name="SecurityCleanText" FontSize="13" Foreground="{StaticResource AccentGreen}" TextWrapping="Wrap" />
+                    </Border>
+
+                    <!-- Detected Suspicious Processes -->
+                    <ItemsControl x:Name="SecurityFindingsList" Margin="0,0,0,12">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border Background="{Binding CardBg}" BorderBrush="{Binding CardBorder}" BorderThickness="1.5" CornerRadius="10" Padding="14,10" Margin="0,4">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+
+                                        <StackPanel Margin="0,0,12,0">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="{Binding TitleText}" FontSize="14" FontWeight="Bold" Foreground="{StaticResource TextPrimary}" />
+                                                <Border Background="{Binding SeverityBg}" CornerRadius="5" Padding="7,2" Margin="8,0,0,0">
+                                                    <TextBlock Text="{Binding SeverityText}" FontSize="10.5" FontWeight="Bold" Foreground="White" />
+                                                </Border>
+                                                <Border Background="{Binding SignedBg}" CornerRadius="5" Padding="6,2" Margin="6,0,0,0">
+                                                    <TextBlock Text="{Binding SignedText}" FontSize="10.5" FontWeight="SemiBold" Foreground="White" />
+                                                </Border>
+                                            </StackPanel>
+                                            <TextBlock Text="{Binding ReasonsText}" FontSize="12.5" FontWeight="SemiBold" Foreground="#FCA5A5" TextWrapping="Wrap" Margin="0,5,0,3" />
+                                            <TextBlock Text="{Binding PathAndStatsText}" FontSize="11.5" Foreground="{StaticResource TextSecondary}" TextWrapping="Wrap" />
+                                        </StackPanel>
+
+                                        <StackPanel Grid.Column="1" Orientation="Vertical" VerticalAlignment="Center">
+                                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,0,0,5">
+                                                <Button Content="{Binding KillLabel}" Tag="{Binding Report}" Style="{StaticResource DangerButton}" Padding="10,5" FontSize="11.5" Margin="0,0,5,0" Click="OnThreatKillClick" />
+                                                <Button Content="{Binding QuarantineLabel}" Tag="{Binding Report}" IsEnabled="{Binding HasDiskFile}" Style="{StaticResource DangerButton}" Padding="10,5" FontSize="11.5" Click="OnThreatQuarantineClick" />
+                                            </StackPanel>
+                                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                                <Button Content="{Binding FolderLabel}" Tag="{Binding Report.ExecutablePath}" IsEnabled="{Binding HasDiskFile}" Style="{StaticResource SecondaryButton}" Padding="10,5" FontSize="11.5" Margin="0,0,5,0" Click="OnOpenAppFolderClick" />
+                                                <Button Content="{Binding TrustLabel}" Tag="{Binding Report}" Style="{StaticResource SecondaryButton}" Padding="10,5" FontSize="11.5" Click="OnThreatTrustClick" />
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+
+                    <!-- Startup Threat Findings -->
+                    <ItemsControl x:Name="SecurityStartupList" Margin="0,0,0,12">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border Background="#261D17" BorderBrush="#D97706" BorderThickness="1" CornerRadius="9" Padding="12,9" Margin="0,3">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Margin="0,0,10,0">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="{Binding TitleText}" FontWeight="Bold" FontSize="13" Foreground="{StaticResource TextPrimary}" />
+                                                <Border Background="#B45309" CornerRadius="5" Padding="6,1" Margin="8,0,0,0">
+                                                    <TextBlock Text="{Binding BadgeText}" FontSize="10" FontWeight="Bold" Foreground="White" />
+                                                </Border>
+                                            </StackPanel>
+                                            <TextBlock Text="{Binding ReasonsText}" FontSize="12" Foreground="#FDE68A" TextWrapping="Wrap" Margin="0,4,0,2" />
+                                            <TextBlock Text="{Binding CommandText}" FontSize="11" Foreground="{StaticResource TextSecondary}" TextWrapping="Wrap" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Button Content="{Binding TrustLabel}" Tag="{Binding StartupItem}" Style="{StaticResource SecondaryButton}" Padding="10,5" FontSize="11.5" Click="OnTrustStartupClick" />
+                                        </StackPanel>
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+
+                    <!-- Quarantine Section -->
+                    <Border Background="{StaticResource BgCard}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1" CornerRadius="11" Padding="14">
+                        <StackPanel>
+                            <TextBlock x:Name="SecurityQuarantineHeader" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" Margin="0,0,0,8" />
+                            <TextBlock x:Name="SecurityNoQuarantineText" FontSize="12" Foreground="{StaticResource TextSecondary}" />
+                            <ItemsControl x:Name="QuarantineList">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Background="#151C2A" BorderBrush="#2A364F" BorderThickness="1" CornerRadius="8" Padding="10,7" Margin="0,3">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <StackPanel>
+                                                    <TextBlock Text="{Binding OriginalFileName}" FontWeight="SemiBold" FontSize="13" Foreground="{StaticResource TextPrimary}" />
+                                                    <TextBlock Text="{Binding DetailText}" FontSize="11.5" Foreground="{StaticResource TextSecondary}" TextTrimming="CharacterEllipsis" />
+                                                </StackPanel>
+                                                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                                    <Button Content="{Binding RestoreLabel}" Tag="{Binding QuarantineId}" Style="{StaticResource SecondaryButton}" Padding="10,4" FontSize="11.5" Margin="0,0,6,0" Click="OnQuarantineRestoreClick" />
+                                                    <Button Content="{Binding DeleteLabel}" Tag="{Binding QuarantineId}" Style="{StaticResource DangerButton}" Padding="10,4" FontSize="11.5" Click="OnQuarantineDeleteClick" />
+                                                </StackPanel>
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- PAGE 5: BACKGROUND APPS & PRESETS -->
+            <Grid x:Name="PagePresets" Grid.Row="1" Visibility="Collapsed">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="1.25*" />
                     <ColumnDefinition Width="16" />
@@ -321,8 +585,8 @@
                 </Grid>
             </Grid>
 
-            <!-- PAGE 4: GAMES (200+) -->
-            <Grid x:Name="PageGames" Visibility="Collapsed">
+            <!-- PAGE 6: GAMES (200+) -->
+            <Grid x:Name="PageGames" Grid.Row="1" Visibility="Collapsed">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
@@ -364,8 +628,8 @@
                 </Grid>
             </Grid>
 
-            <!-- PAGE 5: FPS BOOST SETTINGS -->
-            <ScrollViewer x:Name="PageBoost" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+            <!-- PAGE 7: FPS BOOST SETTINGS -->
+            <ScrollViewer x:Name="PageBoost" Grid.Row="1" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
                 <StackPanel>
                     <TextBlock x:Name="BoostHeader" FontSize="18" FontWeight="Bold" Foreground="{StaticResource TextPrimary}" />
                     <TextBlock x:Name="BoostSub" FontSize="12.5" Foreground="{StaticResource TextSecondary}" Margin="0,4,0,14" TextWrapping="Wrap" />
@@ -393,8 +657,8 @@
                 </StackPanel>
             </ScrollViewer>
 
-            <!-- PAGE 6: LIVE PROCESSES & EVENT LOG -->
-            <Grid x:Name="PageActivity" Visibility="Collapsed">
+            <!-- PAGE 8: LIVE PROCESSES & EVENT LOG -->
+            <Grid x:Name="PageActivity" Grid.Row="1" Visibility="Collapsed">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="1.2*" />
                     <ColumnDefinition Width="14" />
@@ -454,7 +718,7 @@
             </Grid>
 
             <!-- Safety Footer -->
-            <TextBlock x:Name="SafetyBanner" Grid.Row="1" FontSize="11.5" Foreground="{StaticResource TextSecondary}" Margin="2,10,2,0" TextWrapping="Wrap" />
+            <TextBlock x:Name="SafetyBanner" Grid.Row="2" FontSize="11.5" Foreground="{StaticResource TextSecondary}" Margin="2,10,2,0" TextWrapping="Wrap" />
         </Grid>
     </Grid>
 </Window>

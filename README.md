@@ -6,7 +6,7 @@
 
 **Умный открытый оптимизатор процессов для игр на Windows — усыпляет тяжёлый фон без закрытия вкладок, переводит связь/музыку в тихий EcoQoS, поднимает приоритет игры и схему питания, а при `Alt+Tab` мгновенно всё возвращает.**
 
-[![Download](https://img.shields.io/badge/Download-v1.2.0-brightgreen?style=for-the-badge&logo=github)](https://github.com/ravYOLO/GameFreeze/releases/latest)
+[![Download](https://img.shields.io/badge/Download-v1.2.1-brightgreen?style=for-the-badge&logo=github)](https://github.com/ravYOLO/GameFreeze/releases/latest)
 ![Platform](https://img.shields.io/badge/OS-Windows%2010%20%2F%2011-0078D6?style=for-the-badge&logo=windows)
 ![Games](https://img.shields.io/badge/Games-200%2B%20Built--in-38BDF8?style=for-the-badge)
 ![Tech](https://img.shields.io/badge/.NET%2010-WPF%20%2B%20Win32-512BD4?style=for-the-badge)
@@ -17,12 +17,13 @@
 
 ---
 
-## What's New in v1.2.0 / Что нового в v1.2.0
+## What's New in v1.2.1 / Что нового в v1.2.1
 
-- **Live System RAM, CPU & Freed Counter:** Real-time free/total RAM (`GlobalMemoryStatusEx`), live CPU%, live savings tracker (`+XX MB freed`), and **1-click `Clean RAM Now`** (`EmptyWorkingSet`) + self-memory trimming (~40 MB footprint).
-- **Resource Hogs & Useless Bloat Radar (`Пожиратели и хлам`):** Automatically groups multi-process apps (`chrome (11x)`), highlights heavy consumers and safe bloat (`Widgets`, `OneDrive`, `Teams`, `Phone Link`, updaters, telemetry), and gives **1-click `Trim`, `Freeze`, `Close`, or `Hide`** buttons plus **`Close Useless Bloat`**.
-- **Extra FPS Boost Engines:** Lower background **Disk I/O Priority & Memory Page Priority** (`NtSetInformationProcess`) to prevent asset-streaming stutters, plus temporary **1 ms Windows Timer Resolution** (`timeBeginPeriod`) while a game is focused.
-- **v1.1 Highlights Included:** Sleek dark sidebar UI, `<5 ms` Alt+Tab `SetWinEventHook`, 200+ recognized games, EcoQoS Discord/Spotify throttle, Game CPU priority + High Performance power plan, and crash recovery.
+- **Real Non-Inflating RAM Savings Counter:** Tracks genuine live memory reduction (`Baseline - CurrentLiveWS`) per unique PID plus one-time closed bloat — never inflates infinitely across `Alt+Tab` switches or repeated RAM Clean clicks.
+- **Upgraded Dark Menu & Progress Bars:** Vector sidebar icons, grouped sections, threat & active-process badges, full-dark dropdowns, and live progress bars on RAM and resource rows.
+- **Installed App Disk Analyzer (`Вес приложений`):** Separate menu showing real disk footprint of installed programs & games (`Uninstall` registry + local app folders), live RAM badges if running, search/sorting, and 1-click folder / Windows uninstall links.
+- **Basic Antivirus Threat Shield + Auto-Detect (`Антивирус-Щит`):** Heuristic background monitor checking Authenticode signatures (`WinVerifyTrust`), spoofed Windows binary names outside `C:\Windows`, double extensions (`.pdf.exe`), high-CPU unsigned processes in `Temp`/`AppData`, and risky startup entries — warns clearly (*"This may be malware!"*) with **Terminate**, **Quarantine (reversible)**, and **Trust** actions.
+- **Includes All Core Optimizer Engines:** `<5 ms` Alt+Tab `SetWinEventHook`, `200+` recognized games, `EmptyWorkingSet`, EcoQoS Discord/Spotify throttling, Low Disk I/O & Page Priority (`NtSetInformationProcess`), temporary `1 ms` timer resolution, Game CPU priority, and High Performance power plan.
 
 ---
 

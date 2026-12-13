@@ -39,7 +39,19 @@ internal sealed class FakeProcessControl : IProcessControl
         return true;
     }
 
-    public long TrimWorkingSet(int pid) => 64L * 1024 * 1024;
+    public long TrimWorkingSet(int pid)
+    {
+        var idx = Running.FindIndex(p => p.Pid == pid);
+        if (idx < 0)
+        {
+            return 0;
+        }
+
+        var proc = Running[idx];
+        var trim = Math.Min(64L * 1024 * 1024, Math.Max(0, proc.WorkingSetBytes - 16L * 1024 * 1024));
+        Running[idx] = proc with { WorkingSetBytes = proc.WorkingSetBytes - trim };
+        return trim;
+    }
     public int? TryGetPriorityClass(int pid) => WinProcessControl.PriorityNormal;
 
     public bool SetPriorityClass(int pid, int priorityClass)
@@ -164,13 +176,25 @@ public class GameFreezeEngineIntegrationTests : IDisposable
         var engine = new GameFreezeEngine(fake, journal, cfg);
 
         var snapRam = engine.CleanAllBackgroundRamNow();
-        Assert.True(snapRam.CumulativeSessionFreedMb >= 192.0); // At least 3 user apps trimmed * 64 MB
+        Assert.True(snapRam.CumulativeSessionFreedMb >= 192.0); // Background apps trimmed
 
-        // Grouped TopResourceApps merges chrome (2x) and hides hidden entries.
+        // Grouped TopResourceApps merges chrome (2x) and hides hidden entries right after clean.
         var chromeMetric = snapRam.TopResourceApps.First(a => a.ProcessName == "chrome");
         Assert.Equal(2, chromeMetric.InstanceCount);
         Assert.True(chromeMetric.IsHeavy);
         Assert.DoesNotContain(snapRam.TopResourceApps, a => a.ProcessName == "onedrive");
+
+        // Calling CleanAllBackgroundRamNow repeatedly compresses down to floor, never exceeding real background RAM.
+        for (var i = 0; i < 12; i++)
+        {
+            snapRam = engine.CleanAllBackgroundRamNow();
+        }
+        var atFloor = snapRam.CumulativeSessionFreedMb;
+        Assert.InRange(atFloor, 192.0, 870.0);
+
+        // Additional clicks once already trimmed add 0 MB (no infinite runaway).
+        var afterExtraClicks = engine.CleanAllBackgroundRamNow();
+        Assert.Equal(atFloor, afterExtraClicks.CumulativeSessionFreedMb);
 
         var snapBloat = engine.CloseSafeBloatNow();
         Assert.Contains(300, fake.KilledPids);
@@ -178,7 +202,42 @@ public class GameFreezeEngineIntegrationTests : IDisposable
         Assert.DoesNotContain(100, fake.KilledPids); // Never closes game
         Assert.DoesNotContain(200, fake.KilledPids); // Never closes user's browser automatically
         Assert.DoesNotContain(400, fake.KilledPids); // Never closes zapret/winws
-        Assert.True(snapBloat.CumulativeSessionFreedMb > snapRam.CumulativeSessionFreedMb);
+        Assert.True(snapBloat.ClosedBloatFreedMb > 0);
+    }
+
+    [Fact]
+    public void RepeatedAltTabCyclesNeverInflateFreedRamCounter()
+    {
+        var journal = new FrozenStateJournal(Path.Combine(_tempDir, "journal_noinflate.json"));
+        var fake = new FakeProcessControl
+        {
+            Running =
+            [
+                new(100, "robloxplayerbeta", 400_000_000, 10),
+                new(200, "chrome", 400_000_000, 20)
+            ],
+            ForegroundPid = 100
+        };
+        var engine = new GameFreezeEngine(fake, journal, FreezeConfig.CreateDefault());
+
+        for (var i = 0; i < 20; i++)
+        {
+            fake.ForegroundPid = 100;
+            var boostSnap = engine.Tick();
+            // Chrome only had 400 MB total; saved memory can never inflate across 20 cycles.
+            Assert.InRange(boostSnap.CumulativeSessionFreedMb, 1.0, 400.0);
+
+            fake.ForegroundPid = 200;
+            var altTabSnap = engine.Tick();
+            Assert.Equal(EngineMode.PausedOnAltTab, altTabSnap.Mode);
+            // Simulate Chrome regaining its trimmed memory while unfocused.
+            var idx = fake.Running.FindIndex(p => p.Pid == 200);
+            fake.Running[idx] = fake.Running[idx] with { WorkingSetBytes = 400_000_000 };
+        }
+
+        fake.ForegroundPid = 100;
+        var finalSnap = engine.Tick();
+        Assert.True(finalSnap.CumulativeSessionFreedMb <= 400.0);
     }
 
     [Fact]

@@ -70,6 +70,14 @@ internal static class NativeMethods
     [DllImport("kernel32.dll", SetLastError = true)]
     internal static extern nint OpenProcess(uint desiredAccess, [MarshalAs(UnmanagedType.Bool)] bool inheritHandle, int processId);
 
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool QueryFullProcessImageNameW(
+        nint hProcess,
+        uint dwFlags,
+        [Out] char[] lpExeName,
+        ref uint lpdwSize);
+
     [DllImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static extern bool CloseHandle(nint handle);
@@ -142,4 +150,82 @@ internal static class NativeMethods
 
     [DllImport("winmm.dll")]
     internal static extern uint timeEndPeriod(uint period);
+
+    internal static readonly Guid WintrustActionGenericVerifyV2 = new("00AAC56B-CD44-11d0-8CC2-00C04FC295EE");
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    internal struct WinTrustFileInfo
+    {
+        public uint StructSize;
+        public string FilePath;
+        public nint FileHandle;
+        public nint KnownSubject;
+    }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    internal struct WinTrustData
+    {
+        public uint StructSize;
+        public nint PolicyCallbackData;
+        public nint SipClientData;
+        public uint UIChoice;          // 2 = WTD_UI_NONE
+        public uint RevocationChecks;  // 0 = WTD_REVOKE_NONE
+        public uint UnionChoice;       // 1 = WTD_CHOICE_FILE
+        public nint FileInfoPtr;
+        public uint StateAction;       // 1 = VERIFY, 2 = CLOSE
+        public nint StateData;
+        public nint UrlReference;
+        public uint ProvFlags;         // 0x1000 = WTD_CACHE_ONLY_URL_RETRIEVAL
+        public uint UIContext;
+        public nint SignatureSettings;
+    }
+
+    [DllImport("wintrust.dll", ExactSpelling = true, SetLastError = false, CharSet = CharSet.Unicode)]
+    internal static extern int WinVerifyTrust(nint hwnd, ref Guid pgActionID, ref WinTrustData pWVTData);
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    internal struct CatalogInfo
+    {
+        public uint StructSize;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)]
+        public string CatalogFile;
+    }
+
+    [DllImport("wintrust.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool CryptCATAdminAcquireContext(out nint phCatAdmin, nint pgSubsystem, uint dwFlags);
+
+    [DllImport("wintrust.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool CryptCATAdminReleaseContext(nint hCatAdmin, uint dwFlags);
+
+    [DllImport("wintrust.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool CryptCATAdminCalcHashFromFileHandle(
+        nint hFile,
+        ref uint pcbHash,
+        byte[]? pbHash,
+        uint dwFlags);
+
+    [DllImport("wintrust.dll", SetLastError = true)]
+    internal static extern nint CryptCATAdminEnumCatalogFromHash(
+        nint hCatAdmin,
+        byte[] pbHash,
+        uint cbHash,
+        uint dwFlags,
+        ref nint phPrevCatInfo);
+
+    [DllImport("wintrust.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool CryptCATCatalogInfoFromContext(
+        nint hCatInfo,
+        ref CatalogInfo psCatInfo,
+        uint dwFlags);
+
+    [DllImport("wintrust.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool CryptCATAdminReleaseCatalogContext(
+        nint hCatAdmin,
+        nint hCatInfo,
+        uint dwFlags);
 }

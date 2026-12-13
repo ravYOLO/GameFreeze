@@ -17,17 +17,23 @@ public sealed class UiStrings
         };
     }
 
-    // Navigation
+    // Sidebar section titles & navigation
+    public string NavSectionMain => IsRu ? "БУСТЕР И ФОН" : "BOOSTER & RAM";
+    public string NavSectionSystem => IsRu ? "СИСТЕМА И ЗАЩИТА" : "DISK & SECURITY";
+    public string NavSectionConfig => IsRu ? "НАСТРОЙКИ" : "CONFIGURATION";
+
     public string NavDashboard => IsRu ? "Главная" : "Dashboard";
     public string NavRadar => IsRu ? "Пожиратели и хлам" : "Hogs & Bloat";
+    public string NavAppSizes => IsRu ? "Вес приложений" : "App Disk Sizes";
+    public string NavSecurity => IsRu ? "Антивирус-Щит" : "Threat Shield";
     public string NavPresets => IsRu ? "Фон и пресеты" : "Background Apps";
     public string NavGames => IsRu ? "Игры (200+)" : "Games (200+)";
     public string NavBoost => IsRu ? "Оптимизация FPS" : "FPS Boost";
     public string NavActivity => IsRu ? "Процессы и лог" : "Processes & Log";
 
     public string Subtitle => IsRu
-        ? "Умный бустер: сжимает и усыпляет фон, убирает хлам, снижает нагрузку на диск/CPU и ускоряет игру"
-        : "Smart game booster: frees RAM, closes bloat, throttles disk/CPU usage, and speeds up your active game";
+        ? "Игровой ускоритель, контроль RAM, анализ веса программ и базовый антивирусный щит Windows"
+        : "Game booster, real-time RAM optimizer, app disk analyzer, and heuristic Windows threat shield";
 
     // Hero & Metrics
     public string ActiveGameLabel => IsRu ? "Активная игра" : "Active Game";
@@ -35,10 +41,14 @@ public sealed class UiStrings
     public string ForegroundBadge => IsRu ? "В фокусе • Буст активен" : "Focused • Boost Active";
     public string BackgroundBadge => IsRu ? "Свёрнута (Alt+Tab)" : "Background (Alt+Tab)";
     public string FrozenCountLabel => IsRu ? "На паузе / EcoQoS" : "Frozen / EcoQoS";
-    public string FreedRamLabel => IsRu ? "Освобождено RAM" : "RAM Freed";
-    public string LiveSavedFormat => IsRu ? "удержано сейчас: {0:0.#} МБ" : "live saved: {0:0.#} MB";
-    public string SystemRamLabel => IsRu ? "Свободно в системе" : "System Memory";
+    public string FreedRamLabel => IsRu ? "Освобождено RAM" : "RAM Saved Now";
+    public string FreedBreakdownFormat => IsRu
+        ? "удержано сейчас: {0:0.#} МБ  •  закрыто: {1:0.#} МБ"
+        : "held now: {0:0.#} MB  •  closed bloat: {1:0.#} MB";
+    public string SystemRamLabel => IsRu ? "Память и CPU системы" : "System Memory & CPU";
     public string SystemStatsFormat => IsRu ? "из {0:0.#} ГБ  •  CPU {1:0.#}%" : "of {0:0.#} GB  •  CPU {1:0.#}%";
+    public string ShieldCleanBadge => IsRu ? "Щит: угроз нет" : "Shield: clean";
+    public string ShieldWarnBadgeFormat => IsRu ? "Щит: {0} подозр." : "Shield: {0} alert(s)";
 
     public string ModeIdle => IsRu ? "Ожидание игры" : "Idle • Watching";
     public string ModeFreezing => IsRu ? "Игровой буст активен" : "Game Boost Active";
@@ -46,10 +56,16 @@ public sealed class UiStrings
     public string ModeManual => IsRu ? "Ручной буст" : "Manual Boost";
     public string ModeDisabled => IsRu ? "Отключено" : "Disabled";
 
+    // Global Alert Banner
+    public string GlobalThreatBannerFormat => IsRu
+        ? "Обнаружен подозрительный процесс ({0}) — ЭТО МОЖЕТ БЫТЬ ВИРУСОМ! Проверьте вкладку «Антивирус-Щит»."
+        : "Suspicious process detected ({0}) — THIS MAY BE MALWARE! Inspect it in Threat Shield.";
+    public string BtnOpenShield => IsRu ? "Открыть Щит" : "Open Shield";
+
     // Action Buttons
-    public string BtnManualFreeze => IsRu ? "Активировать буст (Ctrl+Shift+F12)" : "Boost Now (Ctrl+Shift+F12)";
-    public string BtnCleanRam => IsRu ? "Очистить RAM сейчас" : "Clean RAM Now";
-    public string BtnCloseBloat => IsRu ? "Закрыть лишний хлам" : "Close Useless Bloat";
+    public string BtnManualFreeze => IsRu ? "Буст сейчас (Ctrl+Shift+F12)" : "Boost Now (Ctrl+Shift+F12)";
+    public string BtnCleanRam => IsRu ? "Очистить RAM" : "Clean RAM";
+    public string BtnCloseBloat => IsRu ? "Закрыть хлам" : "Close Bloat";
     public string BtnResumeAll => IsRu ? "Восстановить всё" : "Restore All";
     public string BtnResumeOne => IsRu ? "Вернуть" : "Resume";
     public string ClearLogBtn => IsRu ? "Очистить лог" : "Clear Log";
@@ -58,9 +74,9 @@ public sealed class UiStrings
     // Radar
     public string RadarHeader => IsRu ? "Самые требовательные приложения и лишний фон" : "Top Resource Hogs & Background Bloat";
     public string RadarSub => IsRu
-        ? "Тяжёлые приложения подсвечены оранжевым/красным. Можно в 1 клик сжать RAM, усыпить, закрыть хлам или скрыть из списка."
-        : "Heavy apps & removable bloat are highlighted below. Trim RAM, freeze, close bloat, or hide apps in 1 click.";
-    public string DashTopHogsHeader => IsRu ? "Самые прожорливые приложения сейчас" : "Top Resource Consumers Right Now";
+        ? "Процессы сгруппированы по приложениям. В 1 клик можно сжать RAM, усыпить, закрыть хлам или скрыть."
+        : "Grouped per app. Trim RAM, freeze, close useless bloat, or hide apps in 1 click.";
+    public string DashTopHogsHeader => IsRu ? "Топ прожорливых приложений сейчас" : "Top Resource Consumers Right Now";
     public string ActionTrim => IsRu ? "RAM" : "Trim";
     public string ActionFreeze => IsRu ? "Усыпить" : "Freeze";
     public string ActionClose => IsRu ? "Закрыть" : "Close";
@@ -71,6 +87,50 @@ public sealed class UiStrings
     public string TagEco => "ECOQOS";
     public string TagGame => IsRu ? "ИГРА" : "GAME";
     public string TagProtected => IsRu ? "ЗАЩИТА" : "SAFE";
+
+    // Page: App Disk Sizes
+    public string AppSizesHeader => IsRu ? "Сколько весят программы и игры на диске" : "Installed Apps & Disk Footprint";
+    public string AppSizesSub => IsRu
+        ? "Показывает реальный размер установленных программ и игр на диске, а также сколько RAM они занимают прямо сейчас."
+        : "Shows disk space used by installed programs and games alongside live RAM usage.";
+    public string AppSizesSearchHint => IsRu ? "Поиск программы или папки..." : "Search app or folder...";
+    public string AppSizesSortWeight => IsRu ? "Сначала самые тяжёлые (диск)" : "Largest on Disk First";
+    public string AppSizesSortRam => IsRu ? "Работающие сейчас (RAM)" : "Highest Live RAM First";
+    public string AppSizesSortName => IsRu ? "По алфавиту (А-Я)" : "By Name (A-Z)";
+    public string AppSizesRefreshBtn => IsRu ? "Обновить веса" : "Rescan Sizes";
+    public string AppSizesOpenSettingsBtn => IsRu ? "Удаление программ Windows" : "Windows Apps Settings";
+    public string AppSizesScanningText => IsRu ? "Сканирование установленных программ и подсчёт веса папок..." : "Scanning installed apps and measuring folder sizes...";
+    public string AppSizesSummaryFormat => IsRu ? "Найдено: {0} прогр.  •  Общий вес: {1:0.#} ГБ  •  Работает сейчас: {2}" : "Apps: {0}  •  Total disk size: {1:0.#} GB  •  Running now: {2}";
+    public string AppSizesOpenFolderBtn => IsRu ? "Папка" : "Folder";
+    public string AppSizesRunningTagFormat => IsRu ? "РАБОТАЕТ • {0:0.#} МБ" : "RUNNING • {0:0.#} MB";
+
+    // Page: Threat Shield / Antivirus
+    public string SecurityHeader => IsRu ? "Базовый Антивирус-Щит (Подозрительные процессы)" : "Basic Antivirus Shield (Threat Monitor)";
+    public string SecuritySub => IsRu
+        ? "Автоматически отслеживает подмену системных файлов Windows, маскировку (.pdf.exe), скрытые майнеры, неподписанные запуски из Temp/Public и опасную автозагрузку."
+        : "Detects spoofed Windows binaries, double extensions (.pdf.exe), hidden miners, unsigned Temp/Public apps, and suspicious startup entries.";
+    public string SecurityDisclaimer => IsRu
+        ? "Важно: это эвристический инспектор. Красная или жёлтая метка означает: ЭТО МОЖЕТ БЫТЬ ВИРУСОМ! Проверьте путь и издателя перед удалением — самописные программы или моды без цифровой подписи можно добавить в доверенные."
+        : "Note: This is a heuristic inspector. Red or amber warnings mean: THIS MAY BE MALWARE! Check path & publisher before deleting; unsigned homebrew tools or mods can be trusted.";
+    public string SecurityAutoDetectToggle => IsRu ? "Автоопределение угроз в фоне (каждые 4 сек)" : "Auto-detect suspicious processes in background (every 4s)";
+    public string SecurityScanNowBtn => IsRu ? "Быстрая проверка ПК сейчас" : "Quick Scan PC Now";
+    public string SecuritySummaryCleanFormat => IsRu ? "Угроз не найдено • Проверено процессов: {0}  •  Автозагрузка: {1}" : "No threats found • Checked processes: {0}  •  Startup items: {1}";
+    public string SecuritySummaryAlertFormat => IsRu ? "Найдено подозрений: {0} (высокий риск: {1}, средних: {2}) — это может быть вирусом!" : "Suspicious items: {0} (High: {1}, Medium: {2}) — may be malware!";
+    public string SecurityCleanBanner => IsRu
+        ? "Всё чисто: подозрительных процессов, скрытых майнеров и опасной автозагрузки не обнаружено."
+        : "All clear: no suspicious processes, hidden miners, or risky startup entries found.";
+    public string SecurityQuarantineHeader => IsRu ? "Карантин (изолированные файлы)" : "Quarantine (Isolated Files)";
+    public string SecurityNoQuarantine => IsRu ? "Карантин пуст." : "Quarantine is empty.";
+    public string TagThreatHigh => IsRu ? "ВЫСОКИЙ РИСК — МОЖЕТ БЫТЬ ВИРУСОМ!" : "HIGH RISK — MAY BE MALWARE!";
+    public string TagThreatMedium => IsRu ? "ПОДОЗРИТЕЛЬНО — МОЖЕТ БЫТЬ ВИРУСОМ" : "SUSPICIOUS — MAY BE MALWARE";
+    public string TagThreatLow => IsRu ? "ВНИМАНИЕ (БЕЗ ПОДПИСИ)" : "WARNING (UNSIGNED)";
+    public string TagSignedOk => IsRu ? "Подписан" : "Signed";
+    public string TagUnsigned => IsRu ? "БЕЗ ПОДПИСИ" : "UNSIGNED";
+    public string BtnThreatKill => IsRu ? "Завершить" : "Terminate";
+    public string BtnThreatQuarantine => IsRu ? "В карантин" : "Quarantine";
+    public string BtnThreatTrust => IsRu ? "Доверять" : "Trust";
+    public string BtnQuarantineRestore => IsRu ? "Восстановить" : "Restore";
+    public string BtnQuarantineDelete => IsRu ? "Удалить" : "Delete";
 
     // Toggles
     public string AutoFreezeToggle => IsRu ? "Автоматический буст при запуске игры" : "Auto-boost when a game runs";
@@ -115,6 +175,10 @@ public sealed class UiStrings
     public string TrayOpen => IsRu ? "Открыть GameFreeze" : "Open GameFreeze";
     public string TrayToggleManual => IsRu ? "Переключить буст (Ctrl+Shift+F12)" : "Toggle Boost (Ctrl+Shift+F12)";
     public string TrayResumeExit => IsRu ? "Восстановить всё и выйти" : "Restore All & Exit";
+    public string TrayThreatTitle => IsRu ? "GameFreeze Антивирус-Щит" : "GameFreeze Threat Shield";
+    public string TrayThreatBalloonFormat => IsRu
+        ? "Обнаружен подозрительный процесс: {0} — ЭТО МОЖЕТ БЫТЬ ВИРУСОМ! Нажмите, чтобы проверить."
+        : "Suspicious process detected: {0} — THIS MAY BE MALWARE! Click to inspect.";
 
     public string SafetyBannerFormat => IsRu
         ? "Безопасно для античитов и Windows (ядро, audiodg, winws/zapret, активная игра защищены). Собственное потребление: {0:0.#} МБ."

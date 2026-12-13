@@ -82,6 +82,11 @@ public sealed class ConfigStore
 
         cfg.CustomSoftThrottleProcesses ??= [];
         cfg.HiddenFromRadarProcesses ??= [];
+        cfg.TrustedSecurityPaths ??= [];
+        if (cfg.ConfigSchemaVersion < 4)
+        {
+            cfg.AutoSecurityMonitorEnabled = true;
+        }
         cfg.ConfigSchemaVersion = FreezeConfig.CurrentSchemaVersion;
         return true;
     }

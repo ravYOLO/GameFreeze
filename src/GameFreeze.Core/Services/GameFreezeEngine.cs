@@ -9,11 +9,15 @@ public sealed class GameFreezeEngine
     private const double HeavyAppThresholdMb = 180.0;
     private const double HeavyAppCpuThresholdPct = 1.5;
 
+    private sealed record TrimmedBaselineEntry(int Pid, long StartTimeUtcTicks, double BaselineWorkingSetMb);
+
     private readonly object _sync = new();
     private readonly IProcessControl _processControl;
     private readonly FrozenStateJournal _journal;
     private readonly Dictionary<int, FrozenEntry> _frozen = new();
     private readonly Dictionary<int, ThrottledEntry> _throttled = new();
+    private readonly Dictionary<int, TrimmedBaselineEntry> _trimmedBaselines = new();
+    private readonly HashSet<(int Pid, long StartTimeUtcTicks)> _closedUniquePids = new();
     private readonly Dictionary<int, long> _prevProcCpuTicks = new();
     private readonly List<string> _events = [];
 
@@ -26,7 +30,7 @@ public sealed class GameFreezeEngine
     private BoostedGameEntry? _boostedGame;
     private Guid? _previousPowerScheme;
     private bool _timerBoostActive;
-    private double _cumulativeFreedMb;
+    private double _closedSessionMb;
     private DateTime _lastSampleUtc = DateTime.UtcNow;
     private DateTime _lastSelfTrimUtc = DateTime.MinValue;
 
@@ -143,6 +147,7 @@ public sealed class GameFreezeEngine
                 var reclaimed = _processControl.TrimWorkingSet(proc.Pid);
                 if (reclaimed > 0)
                 {
+                    RecordTrimBaseline(proc, reclaimed);
                     totalBytes += reclaimed;
                     trimmedApps++;
                 }
@@ -152,8 +157,7 @@ public sealed class GameFreezeEngine
             _ = _processControl.TrimWorkingSet(_processControl.CurrentProcessId);
 
             var mb = ToMb(totalBytes);
-            _cumulativeFreedMb = Math.Round(_cumulativeFreedMb + mb, 1);
-            AddEvent($"RAM Clean: reclaimed +{mb:0.#} MB across {trimmedApps} process(es)");
+            AddEvent($"RAM Clean: trimmed {mb:0.#} MB across {trimmedApps} process(es)");
             return BuildSnapshotFromCurrentRunning();
         }
     }
@@ -190,13 +194,15 @@ public sealed class GameFreezeEngine
 
                 if (_processControl.CloseOrKillProcess(proc.Pid))
                 {
-                    freedBytes += proc.WorkingSetBytes;
+                    if (TryRecordClosedProcess(proc))
+                    {
+                        freedBytes += proc.WorkingSetBytes;
+                    }
                     closedCount++;
                 }
             }
 
             var mb = ToMb(freedBytes);
-            _cumulativeFreedMb = Math.Round(_cumulativeFreedMb + mb, 1);
             SaveJournal();
             AddEvent(closedCount > 0
                 ? $"Closed {closedCount} useless bloat process(es) (+{mb:0.#} MB)"
@@ -214,12 +220,16 @@ public sealed class GameFreezeEngine
             long total = 0;
             foreach (var p in running)
             {
-                total += _processControl.TrimWorkingSet(p.Pid);
+                var reclaimed = _processControl.TrimWorkingSet(p.Pid);
+                if (reclaimed > 0)
+                {
+                    RecordTrimBaseline(p, reclaimed);
+                    total += reclaimed;
+                }
             }
 
             var mb = ToMb(total);
-            _cumulativeFreedMb = Math.Round(_cumulativeFreedMb + mb, 1);
-            AddEvent($"Trimmed {norm}: +{mb:0.#} MB");
+            AddEvent($"Trimmed {norm}: {mb:0.#} MB");
             return BuildSnapshotFromCurrentRunning();
         }
     }
@@ -251,13 +261,15 @@ public sealed class GameFreezeEngine
 
                 if (_processControl.CloseOrKillProcess(proc.Pid))
                 {
-                    freedBytes += proc.WorkingSetBytes;
+                    if (TryRecordClosedProcess(proc))
+                    {
+                        freedBytes += proc.WorkingSetBytes;
+                    }
                     closed++;
                 }
             }
 
             var mb = ToMb(freedBytes);
-            _cumulativeFreedMb = Math.Round(_cumulativeFreedMb + mb, 1);
             SaveJournal();
             if (closed > 0)
             {
@@ -437,6 +449,13 @@ public sealed class GameFreezeEngine
             ApplySoftThrottle(plan.ToSoftThrottle, gameNames, whitelist);
         }
 
+        if (plan.ToSuspend.Count > 0 || plan.ToSoftThrottle.Count > 0)
+        {
+            // Refresh live working sets immediately after EmptyWorkingSet so LiveSavedMb reflects real current savings.
+            running = _processControl.GetRunningProcesses();
+            runningByPid = running.ToDictionary(p => p.Pid);
+        }
+
         ApplyGameBoostAndPowerPlan(shouldBoost, detectedGame, runningByPid);
         SetTimerBoost(shouldBoost && _config.EnableTimerResolutionBoost);
 
@@ -529,6 +548,14 @@ public sealed class GameFreezeEngine
             }
         }
 
+        foreach (var kv in _trimmedBaselines.ToList())
+        {
+            if (!runningByPid.TryGetValue(kv.Key, out var live) || live.StartTimeUtcTicks != kv.Value.StartTimeUtcTicks)
+            {
+                _trimmedBaselines.Remove(kv.Key);
+            }
+        }
+
         if (_boostedGame is { } g && !FrozenStateJournal.MatchesLiveProcess(runningByPid, g.Pid, g.Name, g.StartTimeUtcTicks))
         {
             _boostedGame = null;
@@ -562,14 +589,14 @@ public sealed class GameFreezeEngine
             var trimmedBytes = _config.TrimMemoryOnFreeze ? _processControl.TrimWorkingSet(proc.Pid) : 0;
             var freedMb = ToMb(trimmedBytes);
             batchFreed += freedMb;
+            _trimmedBaselines.Remove(proc.Pid);
             _frozen[proc.Pid] = new FrozenEntry(proc.Pid, proc.Name, proc.StartTimeUtcTicks, ToMb(proc.WorkingSetBytes), freedMb);
             count++;
         }
 
         if (count > 0)
         {
-            _cumulativeFreedMb = Math.Round(_cumulativeFreedMb + batchFreed, 1);
-            AddEvent($"Frozen {count} process(es) (+{batchFreed:0.#} MB trimmed)");
+            AddEvent($"Frozen {count} process(es) ({batchFreed:0.#} MB trimmed)");
         }
     }
 
@@ -602,14 +629,14 @@ public sealed class GameFreezeEngine
             var trimmed = _config.TrimMemoryOnFreeze ? _processControl.TrimWorkingSet(proc.Pid) : 0;
             var freedMb = ToMb(trimmed);
             batchFreed += freedMb;
+            _trimmedBaselines.Remove(proc.Pid);
             _throttled[proc.Pid] = new ThrottledEntry(proc.Pid, proc.Name, proc.StartTimeUtcTicks, origPriority, ToMb(proc.WorkingSetBytes), freedMb);
             count++;
         }
 
         if (count > 0)
         {
-            _cumulativeFreedMb = Math.Round(_cumulativeFreedMb + batchFreed, 1);
-            AddEvent($"Applied EcoQoS + Low I/O to {count} process(es)");
+            AddEvent($"Applied EcoQoS + Low I/O to {count} process(es) ({batchFreed:0.#} MB trimmed)");
         }
     }
 
@@ -783,20 +810,46 @@ public sealed class GameFreezeEngine
         IReadOnlyDictionary<int, ProcessSnapshot> runningByPid,
         double elapsedSec)
     {
-        // Calculate live ongoing savings (delta between WorkingSet before freeze/throttle and live WorkingSet right now).
+        // Calculate real, non-inflating live savings per unique PID (Baseline - CurrentLiveWorkingSet).
+        // Nothing is ever added repeatedly across Alt+Tab cycles or repeated RAM Clean clicks.
         double liveSaved = 0;
+        var countedPids = new HashSet<int>();
         foreach (var f in frozen)
         {
-            if (runningByPid.TryGetValue(f.Pid, out var live))
+            if (runningByPid.TryGetValue(f.Pid, out var live) && countedPids.Add(f.Pid))
             {
-                liveSaved += Math.Max(f.FreedMb, f.WorkingSetBeforeMb - ToMb(live.WorkingSetBytes));
+                liveSaved += Math.Max(0, f.WorkingSetBeforeMb - ToMb(live.WorkingSetBytes));
             }
         }
         foreach (var t in throttled)
         {
-            if (runningByPid.TryGetValue(t.Pid, out var live))
+            if (runningByPid.TryGetValue(t.Pid, out var live) && countedPids.Add(t.Pid))
             {
-                liveSaved += Math.Max(t.FreedMb, t.WorkingSetBeforeMb - ToMb(live.WorkingSetBytes));
+                liveSaved += Math.Max(0, t.WorkingSetBeforeMb - ToMb(live.WorkingSetBytes));
+            }
+        }
+        foreach (var kv in _trimmedBaselines.ToList())
+        {
+            var entry = kv.Value;
+            if (!runningByPid.TryGetValue(entry.Pid, out var live)
+                || live.StartTimeUtcTicks != entry.StartTimeUtcTicks
+                || !countedPids.Add(entry.Pid))
+            {
+                if (!countedPids.Contains(entry.Pid))
+                {
+                    _trimmedBaselines.Remove(entry.Pid);
+                }
+                continue;
+            }
+
+            var delta = entry.BaselineWorkingSetMb - ToMb(live.WorkingSetBytes);
+            if (delta <= 0.1)
+            {
+                _trimmedBaselines.Remove(entry.Pid);
+            }
+            else
+            {
+                liveSaved += delta;
             }
         }
 
@@ -808,6 +861,9 @@ public sealed class GameFreezeEngine
 
         var telemetry = new SystemTelemetrySnapshot(mem.TotalRamGb, mem.AvailableRamGb, mem.UsedRamPercent, cpuPct, selfWs);
         var topApps = BuildTopResourceApps(running, elapsedSec, frozen, throttled);
+        var liveRounded = Math.Round(liveSaved, 1);
+        var closedRounded = Math.Round(_closedSessionMb, 1);
+        var totalFreedNow = Math.Round(liveRounded + closedRounded, 1);
 
         return new FreezeStatusSnapshot(
             mode,
@@ -819,12 +875,63 @@ public sealed class GameFreezeEngine
             isTimerBoostActive,
             frozen.OrderByDescending(f => f.WorkingSetBeforeMb).ToList(),
             throttled.OrderByDescending(t => t.WorkingSetBeforeMb).ToList(),
-            Math.Round(liveSaved, 1),
-            Math.Round(Math.Max(_cumulativeFreedMb, liveSaved), 1),
+            liveRounded,
+            totalFreedNow,
             Math.Round(frozen.Sum(f => f.WorkingSetBeforeMb), 1),
             telemetry,
             topApps,
-            _events.AsReadOnly());
+            _events.AsReadOnly(),
+            closedRounded);
+    }
+
+    private void RecordTrimBaseline(ProcessSnapshot proc, long reclaimedBytes)
+    {
+        if (reclaimedBytes <= 0)
+        {
+            return;
+        }
+
+        var beforeMb = ToMb(proc.WorkingSetBytes);
+        if (_trimmedBaselines.TryGetValue(proc.Pid, out var existing)
+            && existing.StartTimeUtcTicks == proc.StartTimeUtcTicks)
+        {
+            // Keep the baseline capped to actual observed process footprint — never accumulate prior trims.
+            if (beforeMb > existing.BaselineWorkingSetMb)
+            {
+                _trimmedBaselines[proc.Pid] = existing with { BaselineWorkingSetMb = beforeMb };
+            }
+            return;
+        }
+
+        _trimmedBaselines[proc.Pid] = new TrimmedBaselineEntry(proc.Pid, proc.StartTimeUtcTicks, beforeMb);
+    }
+
+    private bool TryRecordClosedProcess(ProcessSnapshot proc)
+    {
+        _trimmedBaselines.Remove(proc.Pid);
+        if (_closedUniquePids.Add((proc.Pid, proc.StartTimeUtcTicks)))
+        {
+            _closedSessionMb = Math.Round(_closedSessionMb + ToMb(proc.WorkingSetBytes), 1);
+            return true;
+        }
+        return false;
+    }
+
+    public bool RecordExternalProcessTerminated(int pid, string name, long startTicks, long workingSetBytes)
+    {
+        lock (_sync)
+        {
+            _trimmedBaselines.Remove(pid);
+            _frozen.Remove(pid);
+            _throttled.Remove(pid);
+            var added = _closedUniquePids.Add((pid, startTicks));
+            if (added)
+            {
+                _closedSessionMb = Math.Round(_closedSessionMb + ToMb(workingSetBytes), 1);
+            }
+            AddEvent($"Security Shield terminated suspicious process: {name} (PID {pid})");
+            return added;
+        }
     }
 
     private IReadOnlyList<GroupedAppMetric> BuildTopResourceApps(

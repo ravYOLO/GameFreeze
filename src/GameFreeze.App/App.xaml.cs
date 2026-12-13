@@ -43,11 +43,17 @@ public partial class App : System.Windows.Application
     [DllImport("kernel32.dll")]
     private static extern bool AttachConsole(int dwProcessId);
 
+    private readonly HashSet<string> _alertedThreatKeys = new(StringComparer.OrdinalIgnoreCase);
+
     private Mutex? _singleInstanceMutex;
     private ConfigStore? _configStore;
     private FrozenStateJournal? _journal;
+    private WinProcessControl? _processControl;
     private GameFreezeEngine? _engine;
+    private InstalledAppScanner? _diskScanner;
+    private ThreatScannerService? _threatScanner;
     private DispatcherTimer? _pollTimer;
+    private DispatcherTimer? _securityTimer;
     private MainWindow? _mainWindow;
     private Forms.NotifyIcon? _trayIcon;
     private HwndSource? _hotkeySource;
@@ -55,6 +61,7 @@ public partial class App : System.Windows.Application
     private WinEventDelegate? _winEventDelegate;
     private bool _isExplicitExit;
     private bool _skipExitResume;
+    private bool _securityScanInFlight;
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -63,8 +70,10 @@ public partial class App : System.Windows.Application
         _configStore = new ConfigStore();
         _journal = new FrozenStateJournal();
         var config = _configStore.Load();
-        var procControl = new WinProcessControl();
-        _engine = new GameFreezeEngine(procControl, _journal, config);
+        _processControl = new WinProcessControl();
+        _engine = new GameFreezeEngine(_processControl, _journal, config);
+        _diskScanner = new InstalledAppScanner();
+        _threatScanner = new ThreatScannerService();
 
         if (HandleCliArgs(e.Args, _engine, _journal))
         {
@@ -93,7 +102,14 @@ public partial class App : System.Windows.Application
         AppDomain.CurrentDomain.UnhandledException += (_, _) => SafeResumeOnExit("UnhandledException");
         SystemEvents.SessionEnding += (_, _) => SafeResumeOnExit("SessionEnding");
 
-        _mainWindow = new MainWindow(_engine, _configStore, OnConfigSaved);
+        _mainWindow = new MainWindow(
+            _engine,
+            _configStore,
+            _diskScanner,
+            _threatScanner,
+            OnConfigSaved,
+            () => RunSecurityScanAsync(includeStartup: true, notifyUserOnNewThreat: false));
+
         InitializeTrayIcon(config.Language);
         RegisterGlobalHotkey();
         RegisterForegroundWinEventHook();
@@ -105,13 +121,81 @@ public partial class App : System.Windows.Application
         _pollTimer.Tick += (_, _) => RunEngineTick();
         _pollTimer.Start();
 
+        _securityTimer = new DispatcherTimer
+        {
+            Interval = TimeSpan.FromSeconds(4)
+        };
+        _securityTimer.Tick += async (_, _) =>
+        {
+            if (_engine?.Config.AutoSecurityMonitorEnabled == true)
+            {
+                await RunSecurityScanAsync(includeStartup: true, notifyUserOnNewThreat: true);
+            }
+        };
+        _securityTimer.Start();
+
         RunEngineTick();
+        if (config.AutoSecurityMonitorEnabled)
+        {
+            _ = Dispatcher.BeginInvoke(async () => await RunSecurityScanAsync(includeStartup: true, notifyUserOnNewThreat: true));
+        }
 
         var startMinimized = config.StartMinimizedToTray
             || e.Args.Any(a => a.Equals("--minimized", StringComparison.OrdinalIgnoreCase));
         if (!startMinimized)
         {
             _mainWindow.Show();
+        }
+    }
+
+    private async Task RunSecurityScanAsync(bool includeStartup, bool notifyUserOnNewThreat)
+    {
+        if (_securityScanInFlight || _threatScanner is null || _processControl is null || _engine is null)
+        {
+            return;
+        }
+
+        _securityScanInFlight = true;
+        try
+        {
+            var trusted = _engine.Config.TrustedSecurityPaths.ToList();
+            var selfPid = _processControl.CurrentProcessId;
+            var snap = await Task.Run(() =>
+            {
+                var running = _processControl.GetRunningProcesses();
+                return _threatScanner.ScanSystem(running, selfPid, trusted, includeStartupAndTempScan: includeStartup);
+            });
+
+            _mainWindow?.ApplySecuritySnapshot(snap);
+
+            if (notifyUserOnNewThreat)
+            {
+                var serious = snap.Findings
+                    .Where(f => f.Severity is ThreatSeverity.HighRisk or ThreatSeverity.MediumSuspicious)
+                    .ToList();
+                foreach (var item in serious)
+                {
+                    var key = $"{item.Pid}:{item.StartTimeUtcTicks}:{item.ExecutablePath}";
+                    if (_alertedThreatKeys.Add(key) && _trayIcon is not null)
+                    {
+                        var strings = new UiStrings(_engine.Config.Language);
+                        _trayIcon.ShowBalloonTip(
+                            6000,
+                            strings.TrayThreatTitle,
+                            string.Format(strings.TrayThreatBalloonFormat, item.ProcessName),
+                            Forms.ToolTipIcon.Warning);
+                        break;
+                    }
+                }
+            }
+        }
+        catch
+        {
+            // Never crash UI loop from background security check.
+        }
+        finally
+        {
+            _securityScanInFlight = false;
         }
     }
 
@@ -212,6 +296,11 @@ public partial class App : System.Windows.Application
             Visible = true
         };
         _trayIcon.DoubleClick += (_, _) => RestoreMainWindow();
+        _trayIcon.BalloonTipClicked += (_, _) =>
+        {
+            RestoreMainWindow();
+            _mainWindow?.OpenSecurityTab();
+        };
         RebuildTrayMenu(lang);
     }
 
@@ -250,7 +339,7 @@ public partial class App : System.Windows.Application
         prevIcon?.Dispose();
 
         var tooltip = freezing
-            ? $"GameFreeze • {snapshot.FrozenProcesses.Count} frozen, freed {snapshot.CumulativeSessionFreedMb:0.#} MB"
+            ? $"GameFreeze • {snapshot.FrozenProcesses.Count} frozen, saved {snapshot.LiveSavedMb:0.#} MB"
             : $"GameFreeze • Free {snapshot.SystemTelemetry.AvailableRamGb:0.#} GB RAM";
         _trayIcon.Text = tooltip.Length > 63 ? tooltip[..63] : tooltip;
     }
@@ -315,6 +404,7 @@ public partial class App : System.Windows.Application
             SafeResumeOnExit("Application exit");
         }
         _pollTimer?.Stop();
+        _securityTimer?.Stop();
 
         if (_winEventHook != nint.Zero)
         {

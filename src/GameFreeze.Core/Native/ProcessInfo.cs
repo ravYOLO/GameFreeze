@@ -9,7 +9,8 @@ public sealed record ProcessSnapshot(
     string Name,
     long WorkingSetBytes,
     long StartTimeUtcTicks,
-    long TotalCpuTicks = 0);
+    long TotalCpuTicks = 0,
+    string? ExecutablePath = null);
 
 public sealed record RawMemoryInfo(
     double TotalRamGb,
@@ -22,6 +23,7 @@ public interface IProcessControl
     IReadOnlyList<ProcessSnapshot> GetRunningProcesses();
     int? GetForegroundProcessId();
     long? TryGetProcessStartTimeUtcTicks(int pid);
+    string? TryGetExecutablePath(int pid) => null;
     bool SuspendProcess(int pid);
     bool ResumeProcess(int pid);
     long TrimWorkingSet(int pid);
@@ -76,8 +78,8 @@ public sealed class WinProcessControl : IProcessControl
                 }
 
                 var ws = proc.WorkingSet64;
-                var (startTicks, cpuTicks) = TryGetTimes(pid);
-                result.Add(new ProcessSnapshot(pid, normName, ws, startTicks, cpuTicks));
+                var (startTicks, cpuTicks, exePath) = TryGetTimesAndPath(pid);
+                result.Add(new ProcessSnapshot(pid, normName, ws, startTicks, cpuTicks, exePath));
             }
             catch
             {
@@ -106,25 +108,46 @@ public sealed class WinProcessControl : IProcessControl
 
     public long? TryGetProcessStartTimeUtcTicks(int pid)
     {
-        var (startTicks, _) = TryGetTimes(pid);
+        var (startTicks, _, _) = TryGetTimesAndPath(pid);
         return startTicks > 0 ? startTicks : null;
     }
 
-    private static (long StartTicks, long CpuTicks) TryGetTimes(int pid)
+    public string? TryGetExecutablePath(int pid)
+    {
+        var (_, _, path) = TryGetTimesAndPath(pid, includePath: true);
+        return path;
+    }
+
+    private static (long StartTicks, long CpuTicks, string? ExePath) TryGetTimesAndPath(int pid, bool includePath = true)
     {
         var handle = NativeMethods.OpenProcess(NativeMethods.ProcessQueryLimitedInformation, false, pid);
         if (handle == nint.Zero)
         {
-            return (0, 0);
+            return (0, 0, null);
         }
 
         try
         {
+            long start = 0;
+            long cpu = 0;
             if (NativeMethods.GetProcessTimes(handle, out var creationTime, out _, out var kernelTime, out var userTime))
             {
-                return (creationTime, kernelTime + userTime);
+                start = creationTime;
+                cpu = kernelTime + userTime;
             }
-            return (0, 0);
+
+            string? exePath = null;
+            if (includePath)
+            {
+                var buf = new char[512];
+                uint size = (uint)buf.Length;
+                if (NativeMethods.QueryFullProcessImageNameW(handle, 0, buf, ref size) && size > 0)
+                {
+                    exePath = new string(buf, 0, (int)size);
+                }
+            }
+
+            return (start, cpu, exePath);
         }
         finally
         {

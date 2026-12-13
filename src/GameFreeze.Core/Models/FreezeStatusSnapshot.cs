@@ -78,4 +78,5 @@ public sealed record FreezeStatusSnapshot(
     double TotalSuspendedWorkingSetMb,
     SystemTelemetrySnapshot SystemTelemetry,
     IReadOnlyList<GroupedAppMetric> TopResourceApps,
-    IReadOnlyList<string> RecentEvents);
+    IReadOnlyList<string> RecentEvents,
+    double ClosedBloatFreedMb = 0);
