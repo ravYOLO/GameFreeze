@@ -43,6 +43,15 @@ public sealed class ConfigStore
         }
     }
 
+    public void Save(FreezeConfig config)
+    {
+        var dir = Path.GetDirectoryName(_configPath)!;
+        Directory.CreateDirectory(dir);
+        var tmp = _configPath + ".tmp";
+        File.WriteAllText(tmp, JsonSerializer.Serialize(config, JsonOpts));
+        File.Move(tmp, _configPath, overwrite: true);
+    }
+
     private static bool MigrateIfNeeded(FreezeConfig cfg)
     {
         if (cfg.ConfigSchemaVersion >= FreezeConfig.CurrentSchemaVersion)
@@ -50,7 +59,6 @@ public sealed class ConfigStore
             return false;
         }
 
-        // Merge newly added v1.1+ games & default presets without discarding user custom additions.
         var existingGames = new HashSet<string>(
             cfg.GameProcesses.Select(PresetCatalog.NormalizeProcessName),
             StringComparer.OrdinalIgnoreCase);
@@ -72,16 +80,9 @@ public sealed class ConfigStore
             }
         }
 
+        cfg.CustomSoftThrottleProcesses ??= [];
+        cfg.HiddenFromRadarProcesses ??= [];
         cfg.ConfigSchemaVersion = FreezeConfig.CurrentSchemaVersion;
         return true;
-    }
-
-    public void Save(FreezeConfig config)
-    {
-        var dir = Path.GetDirectoryName(_configPath)!;
-        Directory.CreateDirectory(dir);
-        var tmp = _configPath + ".tmp";
-        File.WriteAllText(tmp, JsonSerializer.Serialize(config, JsonOpts));
-        File.Move(tmp, _configPath, overwrite: true);
     }
 }

@@ -2,7 +2,7 @@ namespace GameFreeze.Core.Models;
 
 public sealed class FreezeConfig
 {
-    public const int CurrentSchemaVersion = 2;
+    public const int CurrentSchemaVersion = 3;
 
     public int ConfigSchemaVersion { get; set; } = 0;
     public bool AutoFreezeEnabled { get; set; } = true;
@@ -11,6 +11,8 @@ public sealed class FreezeConfig
     public bool BoostGamePriority { get; set; } = true;
     public bool UseHighPriorityClass { get; set; } = false;
     public bool EnableSoftThrottle { get; set; } = true;
+    public bool EnableIoAndPageThrottle { get; set; } = true;
+    public bool EnableTimerResolutionBoost { get; set; } = true;
     public bool SwitchHighPerfPowerPlan { get; set; } = true;
     public bool StartMinimizedToTray { get; set; } = false;
     public bool MinimizeToTrayOnClose { get; set; } = true;
@@ -28,6 +30,7 @@ public sealed class FreezeConfig
     public List<string> CustomFreezeProcesses { get; set; } = [];
     public List<string> CustomSoftThrottleProcesses { get; set; } = [];
     public List<string> WhitelistProcesses { get; set; } = [];
+    public List<string> HiddenFromRadarProcesses { get; set; } = [];
 
     public static FreezeConfig CreateDefault() => new() { ConfigSchemaVersion = CurrentSchemaVersion };
 
@@ -89,6 +92,7 @@ public sealed class FreezeConfig
 
     public HashSet<string> GetNormalizedGameNames() => BuildNormalizedSet(GameProcesses);
     public HashSet<string> GetNormalizedWhitelist() => BuildNormalizedSet(WhitelistProcesses);
+    public HashSet<string> GetNormalizedHiddenRadar() => BuildNormalizedSet(HiddenFromRadarProcesses);
 
     private static HashSet<string> BuildNormalizedSet(IEnumerable<string> items)
     {

@@ -20,6 +20,9 @@ internal static class NativeMethods
     internal const uint ProcessPowerThrottlingCurrentVersion = 1;
     internal const uint ProcessPowerThrottlingExecutionSpeed = 0x1;
 
+    internal const int ProcessIoPriorityInfoClass = 33;
+    internal const int ProcessPagePriorityInfoClass = 39;
+
     [StructLayout(LayoutKind.Sequential)]
     internal struct ProcessPowerThrottlingState
     {
@@ -28,11 +31,41 @@ internal static class NativeMethods
         public uint StateMask;
     }
 
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct MemoryStatusEx
+    {
+        public uint Length;
+        public uint MemoryLoad;
+        public ulong TotalPhys;
+        public ulong AvailPhys;
+        public ulong TotalPageFile;
+        public ulong AvailPageFile;
+        public ulong TotalVirtual;
+        public ulong AvailVirtual;
+        public ulong AvailExtendedVirtual;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct FileTime
+    {
+        public uint LowDateTime;
+        public uint HighDateTime;
+
+        public long ToTicks() => ((long)HighDateTime << 32) | LowDateTime;
+    }
+
     [DllImport("ntdll.dll", SetLastError = false)]
     internal static extern int NtSuspendProcess(nint processHandle);
 
     [DllImport("ntdll.dll", SetLastError = false)]
     internal static extern int NtResumeProcess(nint processHandle);
+
+    [DllImport("ntdll.dll", SetLastError = false)]
+    internal static extern int NtSetInformationProcess(
+        nint processHandle,
+        int processInformationClass,
+        ref int processInformation,
+        int processInformationLength);
 
     [DllImport("kernel32.dll", SetLastError = true)]
     internal static extern nint OpenProcess(uint desiredAccess, [MarshalAs(UnmanagedType.Bool)] bool inheritHandle, int processId);
@@ -49,6 +82,17 @@ internal static class NativeMethods
         out long exitTime,
         out long kernelTime,
         out long userTime);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool GlobalMemoryStatusEx(ref MemoryStatusEx lpBuffer);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool GetSystemTimes(
+        out FileTime idleTime,
+        out FileTime kernelTime,
+        out FileTime userTime);
 
     [DllImport("kernel32.dll", SetLastError = true)]
     internal static extern uint GetPriorityClass(nint processHandle);
@@ -92,4 +136,10 @@ internal static class NativeMethods
         nint powerSettingGuid,
         nint buffer,
         ref uint bufferSize);
+
+    [DllImport("winmm.dll")]
+    internal static extern uint timeBeginPeriod(uint period);
+
+    [DllImport("winmm.dll")]
+    internal static extern uint timeEndPeriod(uint period);
 }

@@ -20,6 +20,21 @@ public sealed record ControlledProcessRow(
     string ResumeLabel,
     System.Windows.Media.Brush BadgeBrush);
 
+public sealed record RadarRowItem(
+    string ProcessName,
+    string TitleText,
+    string SubtitleText,
+    string TagText,
+    Visibility TagVisibility,
+    System.Windows.Media.Brush TagBg,
+    System.Windows.Media.Brush CardBg,
+    System.Windows.Media.Brush CardBorder,
+    bool CanModify,
+    string TrimLabel,
+    string FreezeLabel,
+    string CloseLabel,
+    string HideLabel);
+
 public sealed record GameListDisplayItem(
     string ProcessName,
     string DisplayText,
@@ -110,20 +125,31 @@ public partial class MainWindow : Window
         }
 
         var boosts = new List<string>();
-        if (snapshot.IsGameBoosted) boosts.Add(_strings.IsRu ? "CPU Буст игры" : "Game CPU Boost");
-        if (snapshot.IsHighPerfPowerActive) boosts.Add(_strings.IsRu ? "Макс. питание" : "High Perf Power");
+        if (snapshot.IsGameBoosted) boosts.Add(_strings.IsRu ? "CPU Буст" : "CPU Boost");
+        if (snapshot.IsTimerBoostActive) boosts.Add("1ms Timer");
+        if (snapshot.IsHighPerfPowerActive) boosts.Add(_strings.IsRu ? "Макс. питание" : "High Power");
         if (snapshot.ThrottledProcesses.Count > 0) boosts.Add($"EcoQoS ×{snapshot.ThrottledProcesses.Count}");
-        var boostSummary = boosts.Count > 0 ? string.Join("  •  ", boosts) : _strings.BoostNone;
-        ActiveBoostsValue.Text = boostSummary;
-        BoostChipsText.Text = boosts.Count > 0 ? boostSummary : string.Empty;
+        BoostChipsText.Text = string.Join("  •  ", boosts);
 
         FrozenCountValue.Text = $"{snapshot.FrozenProcesses.Count} / {snapshot.ThrottledProcesses.Count}";
-        FreedRamValue.Text = $"{snapshot.TotalFreedMb:0.#} MB";
-        SuspendedFootprintText.Text = string.Format(_strings.SuspendedFootprintFormat, snapshot.TotalSuspendedWorkingSetMb);
+        FreedRamValue.Text = $"+{snapshot.CumulativeSessionFreedMb:0.#} MB";
+        LiveSavedText.Text = string.Format(_strings.LiveSavedFormat, snapshot.LiveSavedMb);
+
+        SystemRamValue.Text = $"{snapshot.SystemTelemetry.AvailableRamGb:0.#} GB";
+        SystemStatsSubText.Text = string.Format(
+            _strings.SystemStatsFormat,
+            snapshot.SystemTelemetry.TotalRamGb,
+            snapshot.SystemTelemetry.SystemCpuPercent);
+
+        SafetyBanner.Text = string.Format(_strings.SafetyBannerFormat, snapshot.SystemTelemetry.SelfRamMb);
 
         ManualFreezeBtn.Content = _engine.IsManualFreezeActive
             ? _strings.BtnResumeAll
             : _strings.BtnManualFreeze;
+
+        var radarRows = BuildRadarRows(snapshot.TopResourceApps);
+        DashTopHogsList.ItemsSource = radarRows.Take(5).ToList();
+        FullRadarList.ItemsSource = radarRows;
 
         var freezeBrush = new SolidColorBrush(System.Windows.Media.Color.FromRgb(2, 132, 199));
         var softBrush = new SolidColorBrush(System.Windows.Media.Color.FromRgb(124, 58, 237));
@@ -166,6 +192,52 @@ public partial class MainWindow : Window
         }
     }
 
+    private List<RadarRowItem> BuildRadarRows(IReadOnlyList<GroupedAppMetric> apps)
+    {
+        var list = new List<RadarRowItem>(apps.Count);
+        foreach (var app in apps)
+        {
+            var instancesLabel = app.InstanceCount > 1 ? $" ({app.InstanceCount}x)" : string.Empty;
+            var title = $"{app.ProcessName}.exe{instancesLabel}  —  {app.TotalRamMb:0.#} MB  •  CPU {app.CpuPercent:0.#}%";
+
+            var (tag, tagColor) = app.ControlState switch
+            {
+                AppControlState.ActiveGame => (_strings.TagGame, System.Windows.Media.Color.FromRgb(5, 150, 105)),
+                AppControlState.Frozen => (_strings.TagFrozen, System.Windows.Media.Color.FromRgb(2, 132, 199)),
+                AppControlState.SoftEcoQoS => (_strings.TagEco, System.Windows.Media.Color.FromRgb(124, 58, 237)),
+                AppControlState.Protected => (_strings.TagProtected, System.Windows.Media.Color.FromRgb(51, 65, 85)),
+                _ when app.IsBloat && app.SafeToAutoClose => (_strings.TagBloat, System.Windows.Media.Color.FromRgb(220, 38, 38)),
+                _ when app.IsHeavy => (_strings.TagHeavy, System.Windows.Media.Color.FromRgb(217, 119, 6)),
+                _ => (string.Empty, System.Windows.Media.Color.FromRgb(51, 65, 85))
+            };
+
+            var bg = app.IsBloat && app.SafeToAutoClose
+                ? System.Windows.Media.Color.FromRgb(32, 19, 24)
+                : (app.IsHeavy ? System.Windows.Media.Color.FromRgb(30, 26, 19) : System.Windows.Media.Color.FromRgb(20, 25, 37));
+            var border = app.IsBloat && app.SafeToAutoClose
+                ? System.Windows.Media.Color.FromRgb(153, 27, 27)
+                : (app.IsHeavy ? System.Windows.Media.Color.FromRgb(146, 64, 14) : System.Windows.Media.Color.FromRgb(37, 46, 66));
+
+            var canModify = app.ControlState is not AppControlState.Protected and not AppControlState.ActiveGame;
+            list.Add(new RadarRowItem(
+                app.ProcessName,
+                title,
+                app.HintText,
+                tag,
+                string.IsNullOrEmpty(tag) ? Visibility.Collapsed : Visibility.Visible,
+                new SolidColorBrush(tagColor),
+                new SolidColorBrush(bg),
+                new SolidColorBrush(border),
+                canModify,
+                _strings.ActionTrim,
+                _strings.ActionFreeze,
+                _strings.ActionClose,
+                _strings.ActionHide));
+        }
+
+        return list;
+    }
+
     private void LoadConfigIntoUi()
     {
         _suppressEvents = true;
@@ -176,6 +248,8 @@ public partial class MainWindow : Window
         ChkGamePriority.IsChecked = _config.BoostGamePriority;
         ChkHighPriority.IsChecked = _config.UseHighPriorityClass;
         ChkSoftThrottle.IsChecked = _config.EnableSoftThrottle;
+        ChkIoPage.IsChecked = _config.EnableIoAndPageThrottle;
+        ChkTimerRes.IsChecked = _config.EnableTimerResolutionBoost;
         ChkPowerPlan.IsChecked = _config.SwitchHighPerfPowerPlan;
         ChkStartup.IsChecked = _config.StartWithWindows;
         ChkMinTray.IsChecked = _config.MinimizeToTrayOnClose;
@@ -291,6 +365,7 @@ public partial class MainWindow : Window
         _strings = new UiStrings(_config.Language);
 
         NavDashboard.Content = _strings.NavDashboard;
+        NavRadar.Content = _strings.NavRadar;
         NavPresets.Content = _strings.NavPresets;
         NavGames.Content = _strings.NavGames;
         NavBoost.Content = _strings.NavBoost;
@@ -300,7 +375,16 @@ public partial class MainWindow : Window
         ActiveGameLabel.Text = _strings.ActiveGameLabel;
         FrozenCountLabel.Text = _strings.FrozenCountLabel;
         FreedRamLabel.Text = _strings.FreedRamLabel;
-        ActiveBoostsLabel.Text = _strings.ActiveBoostsLabel;
+        SystemRamLabel.Text = _strings.SystemRamLabel;
+
+        CleanRamBtn.Content = _strings.BtnCleanRam;
+        CloseBloatBtn.Content = _strings.BtnCloseBloat;
+        RadarCleanRamBtn.Content = _strings.BtnCleanRam;
+        RadarCloseBloatBtn.Content = _strings.BtnCloseBloat;
+        RadarUnhideBtn.Content = _strings.ResetHiddenBtn;
+        DashTopHogsHeader.Text = _strings.DashTopHogsHeader;
+        RadarHeader.Text = _strings.RadarHeader;
+        RadarSub.Text = _strings.RadarSub;
 
         ChkDashAutoFreeze.Content = _strings.AutoFreezeToggle;
         ChkDashAltTab.Content = _strings.AltTabToggle;
@@ -314,6 +398,8 @@ public partial class MainWindow : Window
         ChkGamePriority.Content = _strings.GamePriorityToggle;
         ChkHighPriority.Content = _strings.HighPriorityToggle;
         ChkSoftThrottle.Content = _strings.SoftThrottleToggle;
+        ChkIoPage.Content = _strings.IoPageToggle;
+        ChkTimerRes.Content = _strings.TimerResToggle;
         ChkPowerPlan.Content = _strings.PowerPlanToggle;
         ChkStartup.Content = _strings.StartupToggle;
         ChkMinTray.Content = _strings.MinimizeTrayToggle;
@@ -333,9 +419,7 @@ public partial class MainWindow : Window
         ActivityLogHeader.Text = _strings.ActivityLogHeader;
         NoControlledText.Text = _strings.NoControlledProcesses;
         ClearLogBtn.Content = _strings.ClearLogBtn;
-
         ResumeAllBtn.Content = _strings.BtnResumeAll;
-        SafetyBanner.Text = _strings.SafetyBanner;
 
         foreach (var btn in new[] { AddCustomBtn, AddSoftBtn, AddWhitelistBtn, AddGameBtn })
         {
@@ -409,6 +493,8 @@ public partial class MainWindow : Window
         _config.BoostGamePriority = ChkGamePriority.IsChecked == true;
         _config.UseHighPriorityClass = ChkHighPriority.IsChecked == true;
         _config.EnableSoftThrottle = ChkSoftThrottle.IsChecked == true;
+        _config.EnableIoAndPageThrottle = ChkIoPage.IsChecked == true;
+        _config.EnableTimerResolutionBoost = ChkTimerRes.IsChecked == true;
         _config.SwitchHighPerfPowerPlan = ChkPowerPlan.IsChecked == true;
         _config.StartWithWindows = ChkStartup.IsChecked == true;
         _config.MinimizeToTrayOnClose = ChkMinTray.IsChecked == true;
@@ -424,10 +510,7 @@ public partial class MainWindow : Window
     private void AddProcessToList(System.Windows.Controls.TextBox input, List<string> targetList)
     {
         var norm = PresetCatalog.NormalizeProcessName(input.Text);
-        if (norm.Length == 0)
-        {
-            return;
-        }
+        if (norm.Length == 0) return;
 
         if (!targetList.Any(x => PresetCatalog.NormalizeProcessName(x) == norm))
         {
@@ -446,11 +529,7 @@ public partial class MainWindow : Window
             string s => s,
             _ => null
         };
-
-        if (name is null)
-        {
-            return;
-        }
+        if (name is null) return;
 
         targetList.RemoveAll(x => PresetCatalog.NormalizeProcessName(x) == PresetCatalog.NormalizeProcessName(name));
         RefreshProcessListBoxes();
@@ -462,6 +541,7 @@ public partial class MainWindow : Window
         if (PageDashboard is null) return;
 
         PageDashboard.Visibility = NavDashboard.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        PageRadar.Visibility = NavRadar.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         PagePresets.Visibility = NavPresets.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         PageGames.Visibility = NavGames.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         PageBoost.Visibility = NavBoost.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
@@ -505,7 +585,58 @@ public partial class MainWindow : Window
     }
 
     private void OnManualFreezeClick(object sender, RoutedEventArgs e) => ApplySnapshot(_engine.ToggleManualFreeze());
+    private void OnCleanRamNowClick(object sender, RoutedEventArgs e) => ApplySnapshot(_engine.CleanAllBackgroundRamNow());
+    private void OnCloseBloatNowClick(object sender, RoutedEventArgs e) => ApplySnapshot(_engine.CloseSafeBloatNow());
     private void OnResumeAllClick(object sender, RoutedEventArgs e) => ApplySnapshot(_engine.ResumeAll("Restored all by user"));
+
+    private void OnRadarTrimClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is System.Windows.Controls.Button { Tag: string app })
+        {
+            ApplySnapshot(_engine.TrimAppByName(app));
+        }
+    }
+
+    private void OnRadarFreezeClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is System.Windows.Controls.Button { Tag: string app })
+        {
+            var snap = _engine.FreezeAppNowByName(app);
+            _configStore.Save(_config);
+            RefreshProcessListBoxes();
+            ApplySnapshot(snap);
+        }
+    }
+
+    private void OnRadarCloseClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is System.Windows.Controls.Button { Tag: string app })
+        {
+            ApplySnapshot(_engine.CloseAppByName(app));
+        }
+    }
+
+    private void OnRadarHideClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is System.Windows.Controls.Button { Tag: string app })
+        {
+            var norm = PresetCatalog.NormalizeProcessName(app);
+            if (norm.Length > 0 && !_config.HiddenFromRadarProcesses.Contains(norm, StringComparer.OrdinalIgnoreCase))
+            {
+                _config.HiddenFromRadarProcesses.Add(norm);
+                SaveCurrentOptions();
+            }
+        }
+    }
+
+    private void OnRadarUnhideAllClick(object sender, RoutedEventArgs e)
+    {
+        if (_config.HiddenFromRadarProcesses.Count > 0)
+        {
+            _config.HiddenFromRadarProcesses.Clear();
+            SaveCurrentOptions();
+        }
+    }
 
     private void OnResumeSingleProcessClick(object sender, RoutedEventArgs e)
     {

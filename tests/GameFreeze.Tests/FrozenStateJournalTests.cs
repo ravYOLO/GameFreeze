@@ -52,6 +52,7 @@ public class FrozenStateJournalTests : IDisposable
         Assert.Equal(3, recovered);
         Assert.Equal([101], fake.ResumedPids);
         Assert.Contains((201, false), fake.EcoQoSCalls);
+        Assert.Contains((201, false), fake.IoPageCalls);
         Assert.Contains((201, WinProcessControl.PriorityNormal), fake.PriorityCalls);
         Assert.Contains((301, WinProcessControl.PriorityNormal), fake.PriorityCalls);
         Assert.Contains(prevScheme, fake.SetPowerSchemeCalls);

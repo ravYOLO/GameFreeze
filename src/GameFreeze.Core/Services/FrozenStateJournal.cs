@@ -31,7 +31,6 @@ public sealed class FrozenStateJournal
             var json = File.ReadAllText(_journalPath);
             if (json.TrimStart().StartsWith('['))
             {
-                // Backward compatibility with v1.0.0 array journal format.
                 var legacy = JsonSerializer.Deserialize<List<FrozenEntry>>(json, JsonOpts) ?? [];
                 return new JournalState(legacy, [], null, null);
             }
@@ -93,11 +92,14 @@ public sealed class FrozenStateJournal
 
         foreach (var entry in state.Frozen)
         {
-            if (MatchesLiveProcess(running, entry.Pid, entry.Name, entry.StartTimeUtcTicks)
-                && processControl.ResumeProcess(entry.Pid))
+            if (MatchesLiveProcess(running, entry.Pid, entry.Name, entry.StartTimeUtcTicks))
             {
-                recovered++;
-                log?.Invoke($"Recovered frozen process: {entry.Name} (PID {entry.Pid})");
+                _ = processControl.SetIoAndPagePriority(entry.Pid, false);
+                if (processControl.ResumeProcess(entry.Pid))
+                {
+                    recovered++;
+                    log?.Invoke($"Recovered frozen process: {entry.Name} (PID {entry.Pid})");
+                }
             }
         }
 
@@ -109,6 +111,7 @@ public sealed class FrozenStateJournal
             }
 
             _ = processControl.SetEcoQoS(entry.Pid, false);
+            _ = processControl.SetIoAndPagePriority(entry.Pid, false);
             var origPriority = entry.OriginalPriorityClass > 0 ? entry.OriginalPriorityClass : WinProcessControl.PriorityNormal;
             if (processControl.SetPriorityClass(entry.Pid, origPriority))
             {

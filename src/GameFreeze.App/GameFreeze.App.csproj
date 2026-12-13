@@ -8,7 +8,7 @@
     <Nullable>enable</Nullable>
     <ApplicationManifest>App.manifest</ApplicationManifest>
     <AssemblyName>GameFreeze</AssemblyName>
-    <Version>1.1.0</Version>
+    <Version>1.2.0</Version>
     <Authors>ravYOLO</Authors>
     <Description>Smart open-source Windows utility that suspends heavy background apps while gaming and instantly resumes them on Alt+Tab or exit.</Description>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>

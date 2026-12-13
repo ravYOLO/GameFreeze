@@ -6,7 +6,7 @@
 
 **Умный открытый оптимизатор процессов для игр на Windows — усыпляет тяжёлый фон без закрытия вкладок, переводит связь/музыку в тихий EcoQoS, поднимает приоритет игры и схему питания, а при `Alt+Tab` мгновенно всё возвращает.**
 
-[![Download](https://img.shields.io/badge/Download-v1.1.0-brightgreen?style=for-the-badge&logo=github)](https://github.com/ravYOLO/GameFreeze/releases/latest)
+[![Download](https://img.shields.io/badge/Download-v1.2.0-brightgreen?style=for-the-badge&logo=github)](https://github.com/ravYOLO/GameFreeze/releases/latest)
 ![Platform](https://img.shields.io/badge/OS-Windows%2010%20%2F%2011-0078D6?style=for-the-badge&logo=windows)
 ![Games](https://img.shields.io/badge/Games-200%2B%20Built--in-38BDF8?style=for-the-badge)
 ![Tech](https://img.shields.io/badge/.NET%2010-WPF%20%2B%20Win32-512BD4?style=for-the-badge)
@@ -17,15 +17,12 @@
 
 ---
 
-## What's New in v1.1.0 / Что нового в v1.1.0
+## What's New in v1.2.0 / Что нового в v1.2.0
 
-- **Redesigned Dark Sidebar UI:** Native Windows 11 dark titlebar, pill toggle switches, live boost badges, searchable **200+ Games** catalog by genre, individual per-process `Resume` cards, and a searchable **Pick Running App** dialog.
-- **3-Tier Real FPS Optimization (Zero Bloat):**
-  1. **Hard Freeze + Standby RAM Trim (`NtSuspendProcess` + `EmptyWorkingSet`):** Pauses browsers (`Chrome`, `Edge`, `Firefox`, `Opera GX`, `Yandex`, `WebView2`), launcher web helpers, `OneDrive`, Widgets, `Teams`, and Live Wallpapers — cutting CPU/GPU load to 0% without closing tabs.
-  2. **Soft EcoQoS Throttle (`ProcessPowerThrottling` + `BelowNormal`):** Keeps **Discord, Telegram, Spotify, OBS, qBittorrent** alive without breaking voice chat or downloads, pushing them off gaming P-cores.
-  3. **Active Game Priority Boost + Temporary Power Plan:** Elevates active game priority (`AboveNormal` or `High`) and switches Windows to **High / Ultimate Performance** while focused, automatically restoring your exact previous settings on `Alt+Tab` or exit.
-- **Instant `<5 ms` Alt+Tab Reaction:** Uses native `SetWinEventHook(EVENT_SYSTEM_FOREGROUND)` so frozen apps wake immediately when you switch windows.
-- **200+ Recognized Popular Games:** Built-in catalog covering FPS, Battle Royale, Roblox/Minecraft/Survival, MOBA/Strategy, RPG/Soulslike, Anime/Gacha/MMO, and Co-op/Simulators.
+- **Live System RAM, CPU & Freed Counter:** Real-time free/total RAM (`GlobalMemoryStatusEx`), live CPU%, live savings tracker (`+XX MB freed`), and **1-click `Clean RAM Now`** (`EmptyWorkingSet`) + self-memory trimming (~40 MB footprint).
+- **Resource Hogs & Useless Bloat Radar (`Пожиратели и хлам`):** Automatically groups multi-process apps (`chrome (11x)`), highlights heavy consumers and safe bloat (`Widgets`, `OneDrive`, `Teams`, `Phone Link`, updaters, telemetry), and gives **1-click `Trim`, `Freeze`, `Close`, or `Hide`** buttons plus **`Close Useless Bloat`**.
+- **Extra FPS Boost Engines:** Lower background **Disk I/O Priority & Memory Page Priority** (`NtSetInformationProcess`) to prevent asset-streaming stutters, plus temporary **1 ms Windows Timer Resolution** (`timeBeginPeriod`) while a game is focused.
+- **v1.1 Highlights Included:** Sleek dark sidebar UI, `<5 ms` Alt+Tab `SetWinEventHook`, 200+ recognized games, EcoQoS Discord/Spotify throttle, Game CPU priority + High Performance power plan, and crash recovery.
 
 ---
 

@@ -9,6 +9,15 @@ public enum EngineMode
     ManualFreeze
 }
 
+public enum AppControlState
+{
+    Normal,
+    Frozen,
+    SoftEcoQoS,
+    ActiveGame,
+    Protected
+}
+
 public sealed record FrozenEntry(
     int Pid,
     string Name,
@@ -36,6 +45,24 @@ public sealed record JournalState(
     BoostedGameEntry? BoostedGame,
     string? PreviousPowerSchemeGuid);
 
+public sealed record SystemTelemetrySnapshot(
+    double TotalRamGb,
+    double AvailableRamGb,
+    double UsedRamPercent,
+    double SystemCpuPercent,
+    double SelfRamMb);
+
+public sealed record GroupedAppMetric(
+    string ProcessName,
+    int InstanceCount,
+    double TotalRamMb,
+    double CpuPercent,
+    AppControlState ControlState,
+    bool IsBloat,
+    bool SafeToAutoClose,
+    bool IsHeavy,
+    string HintText);
+
 public sealed record FreezeStatusSnapshot(
     EngineMode Mode,
     string? ActiveGameName,
@@ -43,8 +70,12 @@ public sealed record FreezeStatusSnapshot(
     bool IsGameForeground,
     bool IsGameBoosted,
     bool IsHighPerfPowerActive,
+    bool IsTimerBoostActive,
     IReadOnlyList<FrozenEntry> FrozenProcesses,
     IReadOnlyList<ThrottledEntry> ThrottledProcesses,
-    double TotalFreedMb,
+    double LiveSavedMb,
+    double CumulativeSessionFreedMb,
     double TotalSuspendedWorkingSetMb,
+    SystemTelemetrySnapshot SystemTelemetry,
+    IReadOnlyList<GroupedAppMetric> TopResourceApps,
     IReadOnlyList<string> RecentEvents);

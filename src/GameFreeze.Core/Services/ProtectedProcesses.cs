@@ -16,7 +16,7 @@ public static class ProtectedProcesses
         "audiodg", "spoolsv", "wudfhost", "dashost", "dllhost", "msdtc",
         "securityhealthservice", "msmpeng", "nissrv", "smartscreen",
         "winws", "winws2", "goodbyedpi", "tgwsproxy_windows", "amneziavpn", "radminvpn",
-        "easyanticheat", "easyanticheat_eos", "beservice", "vgk", "vgc", "riotclientservices",
+        "avp", "avpui", "easyanticheat", "easyanticheat_eos", "beservice", "vgk", "vgc", "riotclientservices",
         "robloxcrashhandler", "robloxplayerinstaller",
         "steam", "steamservice", "epicgameslauncher", "eadesktop",
         "gamefreeze", "dotnet", "devenv"

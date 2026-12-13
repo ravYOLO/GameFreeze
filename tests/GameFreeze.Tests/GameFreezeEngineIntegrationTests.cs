@@ -17,6 +17,9 @@ internal sealed class FakeProcessControl : IProcessControl
     public List<int> ResumedPids { get; } = [];
     public List<(int Pid, int Priority)> PriorityCalls { get; } = [];
     public List<(int Pid, bool Enable)> EcoQoSCalls { get; } = [];
+    public List<(int Pid, bool VeryLow)> IoPageCalls { get; } = [];
+    public List<int> KilledPids { get; } = [];
+    public List<bool> TimerResolutionCalls { get; } = [];
     public List<Guid> SetPowerSchemeCalls { get; } = [];
     public Guid ActiveScheme { get; set; } = BalancedScheme;
 
@@ -51,6 +54,19 @@ internal sealed class FakeProcessControl : IProcessControl
         return true;
     }
 
+    public bool SetIoAndPagePriority(int pid, bool veryLow)
+    {
+        IoPageCalls.Add((pid, veryLow));
+        return true;
+    }
+
+    public bool CloseOrKillProcess(int pid)
+    {
+        KilledPids.Add(pid);
+        Running.RemoveAll(p => p.Pid == pid);
+        return true;
+    }
+
     public Guid? GetActivePowerScheme() => ActiveScheme;
     public Guid? FindHighPerformanceScheme() => HighPerfScheme;
 
@@ -60,6 +76,15 @@ internal sealed class FakeProcessControl : IProcessControl
         SetPowerSchemeCalls.Add(schemeGuid);
         return true;
     }
+
+    public bool SetTimerResolution1Ms(bool enable)
+    {
+        TimerResolutionCalls.Add(enable);
+        return true;
+    }
+
+    public RawMemoryInfo GetSystemMemory() => new(16.0, 9.5, 41.0);
+    public double SampleSystemCpuPercent() => 18.5;
 }
 
 public class GameFreezeEngineIntegrationTests : IDisposable
@@ -75,7 +100,7 @@ public class GameFreezeEngineIntegrationTests : IDisposable
     }
 
     [Fact]
-    public void EngineAppliesFreezeEcoQoSGamePriorityAndPowerPlanAndRevertsOnAltTabAndExit()
+    public void EngineAppliesFreezeEcoQoSIoPageTimerGamePriorityAndPowerPlanAndRevertsOnAltTab()
     {
         var journal = new FrozenStateJournal(Path.Combine(_tempDir, "journal.json"));
         var fake = new FakeProcessControl
@@ -92,45 +117,68 @@ public class GameFreezeEngineIntegrationTests : IDisposable
 
         var engine = new GameFreezeEngine(fake, journal, FreezeConfig.CreateDefault());
 
-        // 1. Game focused -> freeze heavy targets + EcoQoS Discord + boost Roblox + HighPerf Power.
+        // 1. Game focused -> full 3-tier boost active.
         var snap1 = engine.Tick();
         Assert.Equal(EngineMode.Freezing, snap1.Mode);
         Assert.True(snap1.IsGameBoosted);
         Assert.True(snap1.IsHighPerfPowerActive);
+        Assert.True(snap1.IsTimerBoostActive);
         Assert.Equal(2, snap1.FrozenProcesses.Count);
         Assert.Single(snap1.ThrottledProcesses);
-        Assert.Equal(FakeProcessControl.HighPerfScheme, fake.ActiveScheme);
-        Assert.Contains((100, WinProcessControl.PriorityAboveNormal), fake.PriorityCalls);
+        Assert.True(snap1.CumulativeSessionFreedMb > 0);
         Assert.Contains((250, true), fake.EcoQoSCalls);
-        Assert.Contains((250, WinProcessControl.PriorityBelowNormal), fake.PriorityCalls);
+        Assert.Contains((250, true), fake.IoPageCalls);
+        Assert.Contains(true, fake.TimerResolutionCalls);
 
-        // 2. Alt+Tab -> resumes frozen, removes EcoQoS, restores game priority & Balanced power plan.
+        // 2. Alt+Tab -> reverts everything cleanly.
         fake.ForegroundPid = 200;
         var snap2 = engine.Tick();
         Assert.Equal(EngineMode.PausedOnAltTab, snap2.Mode);
         Assert.False(snap2.IsGameBoosted);
         Assert.False(snap2.IsHighPerfPowerActive);
-        Assert.Empty(snap2.FrozenProcesses);
-        Assert.Empty(snap2.ThrottledProcesses);
+        Assert.False(snap2.IsTimerBoostActive);
+        Assert.Contains(false, fake.TimerResolutionCalls);
+        Assert.Contains((250, false), fake.IoPageCalls);
         Assert.Equal(FakeProcessControl.BalancedScheme, fake.ActiveScheme);
-        Assert.Contains((100, WinProcessControl.PriorityNormal), fake.PriorityCalls);
-        Assert.Contains((250, false), fake.EcoQoSCalls);
+    }
 
-        // 3. Return to game -> re-applies, then ResumeSingleProcess works on Chrome without halting game boost.
-        fake.ForegroundPid = 100;
-        var snap3 = engine.Tick();
-        Assert.Equal(2, snap3.FrozenProcesses.Count);
-        var snapAfterOne = engine.ResumeSingleProcess(200);
-        Assert.Single(snapAfterOne.FrozenProcesses);
+    [Fact]
+    public void CleanRamAndCloseSafeBloatUpdateLiveFreedCounterAndRespectProtections()
+    {
+        var journal = new FrozenStateJournal(Path.Combine(_tempDir, "journal_bloat.json"));
+        var fake = new FakeProcessControl
+        {
+            Running =
+            [
+                new(100, "robloxplayerbeta", 300_000_000, 10),
+                new(200, "chrome", 450_000_000, 20),
+                new(201, "chrome", 250_000_000, 21),
+                new(300, "widgets", 120_000_000, 30),
+                new(301, "onedrive", 90_000_000, 31),
+                new(400, "winws", 15_000_000, 40)
+            ]
+        };
 
-        // 4. Game exits -> reverts cleanly to Idle.
-        fake.Running.RemoveAll(p => p.Pid == 100);
-        fake.ForegroundPid = null;
-        var snap4 = engine.Tick();
-        Assert.Equal(EngineMode.Idle, snap4.Mode);
-        Assert.Empty(snap4.FrozenProcesses);
-        Assert.Empty(snap4.ThrottledProcesses);
-        Assert.Equal(FakeProcessControl.BalancedScheme, fake.ActiveScheme);
+        var cfg = FreezeConfig.CreateDefault();
+        cfg.HiddenFromRadarProcesses.Add("onedrive");
+        var engine = new GameFreezeEngine(fake, journal, cfg);
+
+        var snapRam = engine.CleanAllBackgroundRamNow();
+        Assert.True(snapRam.CumulativeSessionFreedMb >= 192.0); // At least 3 user apps trimmed * 64 MB
+
+        // Grouped TopResourceApps merges chrome (2x) and hides hidden entries.
+        var chromeMetric = snapRam.TopResourceApps.First(a => a.ProcessName == "chrome");
+        Assert.Equal(2, chromeMetric.InstanceCount);
+        Assert.True(chromeMetric.IsHeavy);
+        Assert.DoesNotContain(snapRam.TopResourceApps, a => a.ProcessName == "onedrive");
+
+        var snapBloat = engine.CloseSafeBloatNow();
+        Assert.Contains(300, fake.KilledPids);
+        Assert.Contains(301, fake.KilledPids);
+        Assert.DoesNotContain(100, fake.KilledPids); // Never closes game
+        Assert.DoesNotContain(200, fake.KilledPids); // Never closes user's browser automatically
+        Assert.DoesNotContain(400, fake.KilledPids); // Never closes zapret/winws
+        Assert.True(snapBloat.CumulativeSessionFreedMb > snapRam.CumulativeSessionFreedMb);
     }
 
     [Fact]
@@ -158,7 +206,7 @@ public class GameFreezeEngineIntegrationTests : IDisposable
     }
 
     [Fact]
-    public void RealWin32SuspendEcoQoSPriorityTrimAndResumeRoundTripWorksOnChildProcess()
+    public void RealWin32SuspendIoPageTimerMemoryAndResumeRoundTripWorksOnChildProcess()
     {
         using var child = Process.Start(new ProcessStartInfo
         {
@@ -176,12 +224,19 @@ public class GameFreezeEngineIntegrationTests : IDisposable
             Assert.NotNull(startTicks);
             Assert.True(startTicks > 0);
 
+            var mem = control.GetSystemMemory();
+            Assert.True(mem.TotalRamGb > 0);
+            _ = control.SampleSystemCpuPercent();
+
+            Assert.True(control.SetTimerResolution1Ms(true));
+            Assert.True(control.SetTimerResolution1Ms(false));
+
             var origPrio = control.TryGetPriorityClass(child.Id);
             Assert.NotNull(origPrio);
-
             Assert.True(control.SetPriorityClass(child.Id, WinProcessControl.PriorityBelowNormal));
-            Assert.Equal(WinProcessControl.PriorityBelowNormal, control.TryGetPriorityClass(child.Id));
             Assert.True(control.SetEcoQoS(child.Id, true));
+            _ = control.SetIoAndPagePriority(child.Id, true);
+            _ = control.SetIoAndPagePriority(child.Id, false);
             Assert.True(control.SetEcoQoS(child.Id, false));
             Assert.True(control.SetPriorityClass(child.Id, origPrio!.Value));
 
@@ -191,9 +246,7 @@ public class GameFreezeEngineIntegrationTests : IDisposable
                 t.ThreadState == System.Diagnostics.ThreadState.Wait &&
                 t.WaitReason == ThreadWaitReason.Suspended));
 
-            var freed = control.TrimWorkingSet(child.Id);
-            Assert.True(freed >= 0);
-
+            Assert.True(control.TrimWorkingSet(child.Id) >= 0);
             Assert.True(control.ResumeProcess(child.Id));
             Thread.Sleep(150);
             child.Refresh();

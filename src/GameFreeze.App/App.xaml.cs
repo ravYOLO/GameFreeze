@@ -134,7 +134,7 @@ public partial class App : System.Windows.Application
         {
             case "--status":
                 var snap = engine.InspectStatus();
-                Console.WriteLine($"GameFreeze mode={snap.Mode} activeGame={snap.ActiveGameName ?? "none"} frozen={snap.FrozenProcesses.Count} throttled={snap.ThrottledProcesses.Count} trimmedMb={snap.TotalFreedMb:0.0}");
+                Console.WriteLine($"GameFreeze mode={snap.Mode} activeGame={snap.ActiveGameName ?? "none"} frozen={snap.FrozenProcesses.Count} throttled={snap.ThrottledProcesses.Count} liveSavedMb={snap.LiveSavedMb:0.0} sessionFreedMb={snap.CumulativeSessionFreedMb:0.0} availRamGb={snap.SystemTelemetry.AvailableRamGb:0.0}");
                 return true;
 
             case "--freeze":
@@ -250,8 +250,8 @@ public partial class App : System.Windows.Application
         prevIcon?.Dispose();
 
         var tooltip = freezing
-            ? $"GameFreeze • {snapshot.FrozenProcesses.Count} frozen, {snapshot.ThrottledProcesses.Count} EcoQoS ({snapshot.TotalFreedMb:0.#} MB)"
-            : $"GameFreeze • {snapshot.Mode}";
+            ? $"GameFreeze • {snapshot.FrozenProcesses.Count} frozen, freed {snapshot.CumulativeSessionFreedMb:0.#} MB"
+            : $"GameFreeze • Free {snapshot.SystemTelemetry.AvailableRamGb:0.#} GB RAM";
         _trayIcon.Text = tooltip.Length > 63 ? tooltip[..63] : tooltip;
     }
 

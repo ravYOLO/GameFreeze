@@ -15,8 +15,48 @@ public sealed record GameDefinition(
     string DisplayName,
     string Category);
 
+public sealed record BloatDefinition(
+    string ProcessName,
+    string DescriptionEn,
+    string DescriptionRu,
+    bool SafeToCloseAutomatically);
+
 public static class PresetCatalog
 {
+    public static IReadOnlyList<BloatDefinition> KnownBloatware { get; } =
+    [
+        new("widgetservice", "Windows Widgets background service", "Служба виджетов Windows", true),
+        new("widgets", "Windows Widgets UI host", "Виджеты рабочего стола Windows", true),
+        new("phoneexperiencehost", "Windows Phone Link background sync", "Фоновая служба «Связь с телефоном»", true),
+        new("yourphone", "YourPhone sync process", "Фоновая синхронизация YourPhone", true),
+        new("onedrive", "Microsoft OneDrive sync client", "Фоновая синхронизация OneDrive", true),
+        new("ms-teams", "Microsoft Teams background host", "Фоновый процесс Microsoft Teams", true),
+        new("teams", "Microsoft Teams classic", "Microsoft Teams", true),
+        new("googleupdate", "Google updater background task", "Фоновый апдейтер Google", true),
+        new("microsoftedgeupdate", "Microsoft Edge updater", "Фоновый апдейтер Edge", true),
+        new("googlecrashhandler", "Google crash reporter", "Отчёт об ошибках Google", true),
+        new("googlecrashhandler64", "Google crash reporter (64-bit)", "Отчёт об ошибках Google (64-bit)", true),
+        new("software_reporter_tool", "Chrome software reporter scanner", "Фоновый сканер Chrome", true),
+        new("ccxprocess", "Adobe Creative Cloud helper", "Фоновый помощник Adobe CC", true),
+        new("coresync", "Adobe CoreSync background sync", "Фоновая синхронизация Adobe CoreSync", true),
+        new("creative cloud", "Adobe Creative Cloud desktop bloat", "Фоновый клиент Adobe Creative Cloud", true),
+        new("adobeupdateservice", "Adobe Updater background service", "Апдейтер Adobe", true),
+        new("compattelrunner", "Windows Telemetry Compatibility Runner", "Телеметрия совместимости Windows", true),
+        new("copilot", "Windows Copilot web host", "Фоновый хост Copilot", true),
+        new("gamebarpresencewriter", "Xbox Game Bar presence writer", "Фоновый процесс Xbox Game Bar", true),
+        new("msedgewebview2", "Embedded Edge WebView2 (better to freeze)", "Встроенный WebView2 (лучше усыпить/сжать RAM)", false),
+        new("wallpaper32", "Wallpaper Engine (32-bit)", "Живые обои Wallpaper Engine (32-bit)", false),
+        new("wallpaper64", "Wallpaper Engine (64-bit)", "Живые обои Wallpaper Engine (64-bit)", false),
+        new("lively", "Lively Wallpaper", "Живые обои Lively", false),
+        new("nvidia overlay", "NVIDIA App / GeForce Overlay", "Оверлей NVIDIA (если не пишете откаты)", false)
+    ];
+
+    private static readonly Dictionary<string, BloatDefinition> BloatByName =
+        KnownBloatware.ToDictionary(b => NormalizeProcessName(b.ProcessName), StringComparer.OrdinalIgnoreCase);
+
+    public static BloatDefinition? FindBloatInfo(string normalizedProcessName) =>
+        BloatByName.GetValueOrDefault(NormalizeProcessName(normalizedProcessName));
+
     public static IReadOnlyList<PresetGroup> BackgroundPresets { get; } =
     [
         new PresetGroup(
@@ -62,35 +102,35 @@ public static class PresetCatalog
             Id: "win_bloat",
             NameEn: "Windows Background Apps (OneDrive, Widgets, Teams)",
             NameRu: "Фоновый мусор Windows (OneDrive, Виджеты, Teams)",
-            DescriptionEn: "OneDrive, MS Teams, Phone Link, Windows Widgets, Adobe CC background helpers",
-            DescriptionRu: "OneDrive, MS Teams, Связь с телефоном, Виджеты Windows, фоновые процессы Adobe CC",
+            DescriptionEn: "OneDrive, MS Teams, Phone Link, Windows Widgets, Copilot, Adobe CC helpers",
+            DescriptionRu: "OneDrive, MS Teams, Связь с телефоном, Виджеты, Copilot, фоновые процессы Adobe CC",
             EnabledByDefault: true,
             IsSoftThrottleGroup: false,
             Processes:
             [
-                "onedrive", "ms-teams", "teams", "phoneexperiencehost",
-                "widgetservice", "widgets", "creative cloud", "ccxprocess", "coresync"
+                "onedrive", "ms-teams", "teams", "phoneexperiencehost", "yourphone",
+                "widgetservice", "widgets", "copilot", "creative cloud", "ccxprocess", "coresync"
             ]),
 
         new PresetGroup(
             Id: "clips",
             NameEn: "Overlay & Clip Recorders",
             NameRu: "Оверлеи и запись клипов",
-            DescriptionEn: "Medal, Overwolf (freeze if you do not record clips)",
-            DescriptionRu: "Medal, Overwolf (включайте, если не записываете откаты)",
+            DescriptionEn: "Medal, Overwolf, NVIDIA Overlay (freeze if you do not record clips)",
+            DescriptionRu: "Medal, Overwolf, NVIDIA Overlay (включайте, если не записываете откаты)",
             EnabledByDefault: false,
             IsSoftThrottleGroup: false,
-            Processes: ["medal", "medalencoder", "overwolf", "overwolfbrowser"]),
+            Processes: ["medal", "medalencoder", "overwolf", "overwolfbrowser", "nvidia overlay"]),
 
         new PresetGroup(
             Id: "soft_comms",
-            NameEn: "Voice, Music & Downloads (Soft EcoQoS Throttle)",
-            NameRu: "Связь, музыка и загрузки (мягкое снижение без обрыва)",
-            DescriptionEn: "Discord, Telegram, Spotify, qBittorrent, OBS — kept alive with Efficiency Mode & BelowNormal CPU",
-            DescriptionRu: "Discord, Telegram, Spotify, qBittorrent, OBS — остаются в сети, но не воруют FPS (EcoQoS)",
+            NameEn: "Voice, Music & Downloads (Soft EcoQoS + I/O Throttle)",
+            NameRu: "Связь, музыка и загрузки (мягкий EcoQoS + I/O без обрыва)",
+            DescriptionEn: "Discord, Telegram, Spotify, qBittorrent, OBS — kept alive with Efficiency Mode, BelowNormal CPU & low Disk I/O",
+            DescriptionRu: "Discord, Telegram, Spotify, qBittorrent, OBS — остаются в сети, но не воруют FPS и SSD (EcoQoS)",
             EnabledByDefault: true,
             IsSoftThrottleGroup: true,
-            Processes: ["discord", "telegram", "spotify", "qbittorrent", "obs64"])
+            Processes: ["discord", "telegram", "spotify", "qbittorrent", "obs64", "music presence"])
     ];
 
     public static IReadOnlyList<GameDefinition> PopularGames { get; } = BuildPopularGames();
@@ -119,7 +159,7 @@ public static class PresetCatalog
     {
         var raw = new List<GameDefinition>
         {
-            // FPS & Tactical Shooters (38)
+            // FPS & Tactical Shooters
             new("cs2", "Counter-Strike 2", "Shooters / FPS"),
             new("csgo", "Counter-Strike: GO / Legacy", "Shooters / FPS"),
             new("VALORANT-Win64-Shipping", "VALORANT", "Shooters / FPS"),
@@ -163,7 +203,7 @@ public static class PresetCatalog
             new("WorldOfTanks", "World of Tanks / Mir Tankov", "Shooters / FPS"),
             new("WorldOfWarships", "World of Warships", "Shooters / FPS"),
 
-            // Battle Royale & Extraction (16)
+            // Battle Royale & Extraction
             new("FortniteClient-Win64-Shipping", "Fortnite", "Battle Royale"),
             new("r5apex", "Apex Legends", "Battle Royale"),
             new("r5apex_dx12", "Apex Legends (DX12)", "Battle Royale"),
@@ -181,7 +221,7 @@ public static class PresetCatalog
             new("FallGuys_client_game", "Fall Guys", "Battle Royale"),
             new("Crossout", "Crossout", "Battle Royale"),
 
-            // Sandbox, Roblox, Minecraft & Survival (40)
+            // Sandbox, Roblox, Minecraft & Survival
             new("RobloxPlayerBeta", "Roblox", "Sandbox & Survival"),
             new("javaw", "Minecraft (Java Edition)", "Sandbox & Survival"),
             new("Minecraft.Windows", "Minecraft (Bedrock)", "Sandbox & Survival"),
@@ -223,7 +263,7 @@ public static class PresetCatalog
             new("Starbound", "Starbound", "Sandbox & Survival"),
             new("Teardown", "Teardown", "Sandbox & Survival"),
 
-            // MOBA, Strategy & Card (26)
+            // MOBA, Strategy & Card
             new("dota2", "Dota 2", "MOBA & Strategy"),
             new("League of Legends", "League of Legends", "MOBA & Strategy"),
             new("project8", "Deadlock", "MOBA & Strategy"),
@@ -252,7 +292,7 @@ public static class PresetCatalog
             new("MasterDuel", "Yu-Gi-Oh! Master Duel", "MOBA & Strategy"),
             new("MTGA", "Magic: The Gathering Arena", "MOBA & Strategy"),
 
-            // Action RPG, Open World & Soulslike (46)
+            // Action RPG, Open World & Soulslike
             new("GTA5", "Grand Theft Auto V", "RPG & Open World"),
             new("GTA5_Enhanced", "GTA V Enhanced", "RPG & Open World"),
             new("RDR2", "Red Dead Redemption 2", "RPG & Open World"),
@@ -306,7 +346,7 @@ public static class PresetCatalog
             new("KCD", "Kingdom Come: Deliverance", "RPG & Open World"),
             new("KingdomCome", "Kingdom Come: Deliverance II", "RPG & Open World"),
 
-            // Anime, Gacha, MMO & Fighting (22)
+            // Anime, Gacha, MMO & Fighting
             new("GenshinImpact", "Genshin Impact", "Anime, MMO & Fighting"),
             new("YuanShen", "Genshin Impact (CN)", "Anime, MMO & Fighting"),
             new("StarRail", "Honkai: Star Rail", "Anime, MMO & Fighting"),
@@ -330,7 +370,7 @@ public static class PresetCatalog
             new("SparkingZERO-Win64-Shipping", "DRAGON BALL: Sparking! ZERO", "Anime, MMO & Fighting"),
             new("Persona3Reload", "Persona 3 Reload", "Anime, MMO & Fighting"),
 
-            // Co-op, Horror, Indie & Sports / Racing (36)
+            // Co-op, Horror, Indie & Sports / Racing
             new("Lethal Company", "Lethal Company", "Indie, Co-op & Sim"),
             new("REPO", "R.E.P.O.", "Indie, Co-op & Sim"),
             new("Content Warning", "Content Warning", "Indie, Co-op & Sim"),
@@ -374,7 +414,6 @@ public static class PresetCatalog
             new("Schedule I", "Schedule I", "Indie, Co-op & Sim")
         };
 
-        // Deduplicate preserving first category entry.
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var unique = new List<GameDefinition>(raw.Count);
         foreach (var item in raw)
